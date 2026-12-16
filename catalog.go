@@ -1,0 +1,353 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+)
+
+func binary(name string) string {
+	paths := []string{name}
+	if name == "brew" {
+		paths = append(paths, "/opt/homebrew/bin/brew", "/usr/local/bin/brew")
+	} else {
+		paths = append(paths, join(os.Getenv("HOME"), "go/bin/pdtm"))
+	}
+	for _, p := range paths {
+		if path, e := exec.LookPath(p); e == nil {
+			return path
+		}
+	}
+	return ""
+}
+
+func execute(dir, bin string, args ...string) error {
+	if bin == "" {
+		return usageError("Менеджер пакетов не найден")
+	}
+	cmd := exec.Command(bin, args...)
+	cmd.Dir = dir
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+func brew(args ...string) (string, error) {
+	path := binary("brew")
+	if path == "" {
+		return "", usageError("Homebrew не найден")
+	}
+	out, e := exec.Command(path, args...).Output()
+	if err, ok := e.(*exec.ExitError); ok {
+		msg := strings.TrimSpace(string(err.Stderr))
+		if args[0] == "search" && err.ExitCode() == 1 && strings.Contains(msg, "No formulae or casks found") {
+			return "", nil
+		}
+		if msg != "" {
+			return "", fmt.Errorf("Homebrew · %s", msg)
+		}
+	}
+	return string(out), e
+}
+
+func pdtm(home string, args ...string) (string, error) {
+	bin := binary("pdtm")
+	if bin == "" {
+		return "", usageError("PDTM не найден в PATH или ~/go/bin")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	if home != "" {
+		cmd.Env = append(os.Environ(), "HOME="+home)
+	}
+	out, e := cmd.CombinedOutput()
+	s := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(string(out), "")
+	if e != nil {
+		return "", fmt.Errorf("PDTM · %w %s", e, strings.TrimSpace(s))
+	}
+	return s, nil
+}
+
+func pdtmFiles() (string, []string, error) {
+	raw, e := pdtm("", "-sp")
+	if e != nil {
+		return "", nil, e
+	}
+	paths := regexp.MustCompile(`(?m)^(?:\[INF\][ \t]*Path:[ \t]*)?(/[^/\s][^\n]*)$`).FindAllStringSubmatch(raw, -1)
+	if len(paths) != 1 {
+		return "", nil, usageError("Не удалось определить каталог PDTM")
+	}
+	dir := strings.TrimSpace(paths[0][1])
+	files, e := os.ReadDir(dir)
+	if os.IsNotExist(e) {
+		return dir, nil, nil
+	}
+	if e != nil {
+		return "", nil, e
+	}
+	var names []string
+	for _, f := range files {
+		if executable(join(dir, f.Name())) {
+			names = append(names, f.Name())
+		}
+	}
+	return dir, names, nil
+}
+
+func (c *cli) pdtmInfo() error {
+	if c.cmd == "pdtm" {
+		raw, e := pdtm("", "-version")
+		if e != nil {
+			return e
+		}
+		v := regexp.MustCompile(`\bv?\d+(?:\.\d+)*(?:[-+][\w.-]+)?\b`).FindString(raw)
+		if v == "" {
+			v = "версия неизвестна"
+		}
+		fmt.Println(title("PDTM"), v, binary("pdtm"))
+	}
+	dir, names, e := pdtmFiles()
+	if e != nil {
+		return e
+	}
+	fmt.Println(title("Каталог PDTM"), dir)
+	if !exists(dir) {
+		fmt.Println("Каталог ещё не создан")
+		if c.cmd == "list" {
+			return nil
+		}
+	}
+	switch c.cmd {
+	case "pdtm":
+		fmt.Println("Исполняемых файлов ·", len(names))
+	case "info":
+		if !slices.Contains(names, c.item) {
+			return usageError("Файл не найден в каталоге PDTM")
+		}
+		path := join(dir, c.item)
+		sum, e := digest(path)
+		if e != nil {
+			return e
+		}
+		fmt.Printf("%s [pdtm]\nПуть · %s\nSHA256 · %s\n", title(c.item), path, sum)
+	default:
+		count := 0
+		for _, name := range names {
+			if matches(name, c.item) {
+				fmt.Println(name)
+				count++
+			}
+		}
+		if count == 0 {
+			if c.item == "" {
+				fmt.Println("Нет исполняемых файлов")
+			} else {
+				fmt.Println("Ничего не найдено")
+			}
+		}
+	}
+	return nil
+}
+
+func pdtmCatalog() ([]string, error) {
+	// PDTM may edit shell profiles and probe existing executables during catalog lookup.
+	home, e := os.MkdirTemp("", "toolbox-")
+	if e != nil {
+		return nil, e
+	}
+	defer os.RemoveAll(home)
+	raw, e := pdtm(home, "-duc", "-nc", "-bp", join(home, "bin"))
+	if e != nil {
+		return nil, e
+	}
+	entries := regexp.MustCompile(`(?m)^[ \t]*\d+\.[ \t]+([\w.+-]+)[ \t]+\(([^)\n]+)\)`).FindAllStringSubmatch(raw, -1)
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("не удалось прочитать список PDTM")
+	}
+	var names []string
+	for _, m := range entries {
+		if m[2] != "not supported" && localName.MatchString(m[1]) {
+			names = append(names, m[1])
+		}
+	}
+	return names, nil
+}
+
+var client = &http.Client{Timeout: 4 * time.Second}
+
+func clean(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return -1
+	}, strings.Join(strings.Fields(s), " "))
+}
+
+func pypi(name string) (string, string, error) {
+	res, e := client.Get("https://pypi.org/pypi/" + name + "/json")
+	if e != nil {
+		return "", "", e
+	}
+	defer res.Body.Close()
+	if res.StatusCode == 404 {
+		return "", "", nil
+	}
+	if res.StatusCode != 200 {
+		return "", "", fmt.Errorf("PyPI · %s", res.Status)
+	}
+	var data struct {
+		Info struct{ Version, Summary string }
+	}
+	if e = json.NewDecoder(io.LimitReader(res.Body, 64<<20)).Decode(&data); e != nil {
+		return "", "", e
+	}
+	if data.Info.Version == "" {
+		return "", "", fmt.Errorf("некорректный ответ PyPI")
+	}
+	return clean(data.Info.Version), clean(data.Info.Summary), nil
+}
+
+type result struct {
+	name, label, action, summary string
+	installed                    bool
+}
+
+func (c *cli) lookup(kind string) ([]result, error) {
+	q := c.item
+	var rows []result
+	switch kind {
+	case "pip":
+		if !pyName.MatchString(q) {
+			if c.source == "pip" {
+				return nil, usageError("Укажите точное имя проекта PyPI")
+			}
+			return nil, nil
+		}
+		v, s, e := pypi(q)
+		if e != nil || v == "" {
+			return nil, e
+		}
+		dir := join(c.root, "venvs")
+		envs, _ := os.ReadDir(dir)
+		installed := false
+		for _, env := range envs {
+			if canonical(env.Name()) == canonical(q) && exists(join(dir, env.Name(), "bin/python")) {
+				installed = true
+			}
+		}
+		return []result{{q, "pip " + v, "toolbox install --pip", s, installed}}, nil
+	case "pdtm":
+		if binary("pdtm") == "" && c.source == "" {
+			return nil, nil
+		}
+		names, e := pdtmCatalog()
+		if e != nil {
+			return nil, e
+		}
+		var files []string
+		for _, name := range names {
+			if matches(name, q) {
+				if len(rows) == 0 {
+					_, files, e = pdtmFiles()
+				}
+				rows = append(rows, result{name, "pdtm", "pdtm -i", "", slices.Contains(files, name)})
+			}
+		}
+		return rows, e
+	default:
+		raw, e := brew("search", "--"+kind, q)
+		if e != nil || strings.TrimSpace(raw) == "" {
+			return nil, e
+		}
+		list, e := brew("list", "--"+kind, "-1")
+		installed := strings.Fields(list)
+		seen := map[string]bool{}
+		for _, name := range strings.Fields(raw) {
+			if valid.MatchString(name) && !seen[name] {
+				seen[name] = true
+				rows = append(rows, result{name, "brew/" + kind, "toolbox install --" + kind, "", slices.Contains(installed, name)})
+			}
+		}
+		return rows, e
+	}
+}
+
+func (c *cli) search() error {
+	c.item = strings.TrimSpace(c.item)
+	if c.item == "" || strings.HasPrefix(c.item, "-") {
+		return usageError("Укажите поисковый запрос")
+	}
+	kinds := []string{"formula", "cask", "pip", "pdtm"}
+	if c.source == "brew" {
+		kinds = kinds[:2]
+	} else if c.source != "" {
+		kinds = []string{c.source}
+	}
+	// Fetch independently, then render in stable source order.
+	rows := make([][]result, len(kinds))
+	errs := make([]error, len(kinds))
+	var wg sync.WaitGroup
+	for i, k := range kinds {
+		wg.Add(1)
+		go func() { defer wg.Done(); rows[i], errs[i] = c.lookup(k) }()
+	}
+	wg.Wait()
+	failed := false
+	for i, e := range errs {
+		if e != nil {
+			if _, ok := e.(usageError); ok && len(kinds) == 1 {
+				return e
+			}
+			failed = true
+			fmt.Fprintln(os.Stderr, kinds[i], "·", e)
+		}
+	}
+	total := 0
+	for i, label := range []string{"Точные совпадения", "Другие результаты"} {
+		var group []result
+		for _, r := range rows {
+			for _, v := range r {
+				if strings.EqualFold(v.name, c.item) == (i == 0) {
+					group = append(group, v)
+				}
+			}
+		}
+		if len(group) == 0 {
+			continue
+		}
+		total += len(group)
+		fmt.Println(title(fmt.Sprintf("%s · %d", label, len(group))))
+		for _, v := range group {
+			marker := ""
+			if v.installed {
+				marker = " · установлено"
+			}
+			fmt.Printf("  %s  [%s]%s\n", title(v.name), v.label, marker)
+			if v.summary != "" {
+				fmt.Println("    " + v.summary)
+			}
+			fmt.Printf("    → %s %s\n\n", v.action, v.name)
+		}
+	}
+	if total == 0 {
+		if failed {
+			fmt.Println("Нет результатов в доступных источниках")
+		} else {
+			fmt.Println("Ничего не найдено")
+		}
+	}
+	return nil
+}
