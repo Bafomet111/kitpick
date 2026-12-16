@@ -86,20 +86,25 @@ func (c *cli) targets() ([]target, error) {
 		}
 		found = append(found, target{"pip", name, name, detail, "", true})
 	}
-	if (s == "" || s == "pdtm") && binary("pdtm") != "" {
+	if (s == "" || s == "pdtm") && (binary("pdtm") != "" || known || s == "pdtm") {
 		dir, names, e := pdtmFiles()
 		if e != nil {
-			fmt.Fprintln(os.Stderr, e)
+			return nil, fmt.Errorf("Не удалось проверить PDTM. Уточните источник · %w", e)
 		} else if slices.Contains(names, q) {
 			found = append(found, target{"pdtm", q, q, join(dir, q), "", known})
+		} else if known && !exists(join(dir, q)) {
+			found = append(found, target{"pdtm", q, "", "файл отсутствует · только снятие с учёта", "", true})
 		}
 	}
 	if s != "" && s != "formula" && s != "cask" && s != "brew" {
 		return found, nil
 	}
+	if binary("brew") == "" && s == "" && !slices.ContainsFunc(pkgs, func(r []string) bool { return r[1] != "pip" && r[1] != "pdtm" }) {
+		return found, nil
+	}
 	external, e := installedBrew(q, s)
 	if e != nil {
-		fmt.Fprintln(os.Stderr, "Не удалось проверить Homebrew ·", e)
+		return nil, fmt.Errorf("Не удалось проверить Homebrew. Уточните источник · %w", e)
 	}
 	for _, r := range pkgs {
 		name, k, ref := r[0], r[1], first(r[2], r[0])
@@ -171,6 +176,9 @@ func (c *cli) remove() error {
 		}
 	case "pip":
 	case "pdtm":
+		if p.ref == "" {
+			break
+		}
 		args = []string{"-r", p.name}
 		fmt.Println("Команда · pdtm -r", p.name)
 	default:
@@ -241,6 +249,9 @@ func (c *cli) remove() error {
 		return c.stage(paths, func() error {
 			return c.db.record("pip remove", p.name, []string{"DELETE FROM scripts WHERE project=?", p.name}, []string{"DELETE FROM packages WHERE name=?", p.name})
 		})
+	}
+	if p.kind == "pdtm" && p.ref == "" {
+		return c.db.record("pdtm unregister", p.name, []string{"DELETE FROM packages WHERE name=? AND kind='pdtm'", p.name})
 	}
 	manager := "brew"
 	if p.kind == "pdtm" {

@@ -22,13 +22,16 @@ const help = `toolbox · управление программами
   info ИМЯ                                         Сведения о пакете
   remove ИМЯ [--local]                             Найти источник и подтвердить удаление
   list [ФИЛЬТР] [--brew|--pdtm]                    Показать установленные программы
+  doctor                                           Проверить реестр, PATH и установки
+  outdated [ИМЯ]                                   Показать доступные обновления
+  update [ИМЯ] [--dry-run] [--yes]                 Обновить одну или все зарегистрированные программы
   discover                                         Исполняемые файлы в PATH
   history                                          История операций
   pdtm                                             Версия и каталог PDTM
 
 Для install, info и remove выберите один источник или оставьте автоматический поиск
   --brew  --formula  --cask  --pip  --pdtm
-Для install и remove доступны --dry-run (план) и --yes (подтверждение).
+Для install, update и remove доступны --dry-run (план) и --yes (подтверждение).
 `
 
 type usageError string
@@ -50,8 +53,11 @@ func parse(args []string) (options, error) {
 		o.cmd = "help"
 		return o, nil
 	}
-	allowed, ok := map[string]string{"list": "brew pdtm", "search": "brew pip pdtm", "info": "brew formula cask pip pdtm", "install": "brew formula cask pip pdtm", "remove": "brew formula cask pip pdtm local", "pdtm": "", "history": "", "discover": ""}[o.cmd]
+	allowed, ok := map[string]string{"list": "brew pdtm", "search": "brew pip pdtm", "info": "brew formula cask pip pdtm", "install": "brew formula cask pip pdtm", "remove": "brew formula cask pip pdtm local", "pdtm": "", "history": "", "discover": "", "doctor": "", "update": "", "outdated": ""}[o.cmd]
 	if !ok {
+		if o.cmd == "inatall" {
+			return o, usageError("Неизвестная команда inatall. Возможно, вы имели в виду install.")
+		}
 		return o, usageError(help)
 	}
 	var items []string
@@ -88,7 +94,7 @@ func parse(args []string) (options, error) {
 			}
 			continue
 		}
-		if !eq && (o.cmd == "install" || o.cmd == "remove") {
+		if !eq && (o.cmd == "install" || o.cmd == "remove" || o.cmd == "update") {
 			if a == "--yes" {
 				o.yes = true
 				continue
@@ -105,7 +111,8 @@ func parse(args []string) (options, error) {
 		}
 		return o, usageError("Недопустимый параметр " + a)
 	}
-	if len(items) > 1 || len(items) == 1 && allowed == "" || len(items) == 0 && allowed != "" && o.cmd != "list" {
+	optional := o.cmd == "list" || o.cmd == "update" || o.cmd == "outdated"
+	if len(items) > 1 || !optional && (len(items) == 1) != (allowed != "") {
 		return o, usageError(help)
 	}
 	if len(items) > 0 {
@@ -204,7 +211,7 @@ func (c *cli) choose(labels []string) (int, error) {
 	for i, s := range labels {
 		fmt.Printf("%d. %s\n", i+1, s)
 	}
-	if c.dry && c.cmd == "remove" {
+	if c.dry {
 		return -1, nil
 	}
 	if !c.interactive {
@@ -285,7 +292,11 @@ func (c *cli) run() error {
 			return nil
 		}
 	}
+	readonly := c.dry || c.cmd == "doctor" || c.cmd == "outdated"
 	for _, dir := range []string{c.root, c.bin} {
+		if readonly && !exists(dir) {
+			continue
+		}
 		if e := directory(dir); e != nil {
 			return e
 		}
@@ -294,13 +305,17 @@ func (c *cli) run() error {
 	if f, e := os.Lstat(path); e == nil && !f.Mode().IsRegular() {
 		return usageError("Небезопасный путь базы данных")
 	}
-	db, e := openDB(path)
+	db, e := connectDB(path, readonly)
 	if e != nil {
 		return e
 	}
 	defer db.close()
 	c.db = db
 	switch c.cmd {
+	case "doctor":
+		return c.doctor()
+	case "outdated", "update":
+		return c.updates()
 	case "history":
 		rows, e := db.query("SELECT time,action,name FROM events ORDER BY rowid")
 		for _, r := range rows {

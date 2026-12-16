@@ -26,15 +26,30 @@ func (d *database) failure() error {
 }
 
 func openDB(path string) (*database, error) {
+	return connectDB(path, false)
+}
+
+func connectDB(path string, readonly bool) (*database, error) {
+	if readonly && !exists(path) {
+		path = ":memory:"
+		readonly = false
+	}
+	flags := C.int(C.SQLITE_OPEN_READWRITE | C.SQLITE_OPEN_CREATE)
+	if readonly {
+		flags = C.SQLITE_OPEN_READONLY
+	}
 	d := new(database)
 	p := C.CString(path)
 	defer C.free(unsafe.Pointer(p))
-	if C.sqlite3_open(p, &d.conn) != C.SQLITE_OK {
+	if C.sqlite3_open_v2(p, &d.conn, flags, nil) != C.SQLITE_OK {
 		e := d.failure()
 		d.close()
 		return nil, e
 	}
 	C.sqlite3_busy_timeout(d.conn, 5000)
+	if readonly {
+		return d, nil
+	}
 	for _, table := range []string{
 		"apps(name TEXT PRIMARY KEY, source TEXT, hash TEXT)",
 		"events(time TEXT DEFAULT CURRENT_TIMESTAMP, action TEXT, name TEXT)",

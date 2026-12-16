@@ -69,6 +69,24 @@ Use `--brew` to consider both formulas and casks. To narrow a Homebrew search to
 
 A path such as `./demo` or an existing file in the current directory selects local installation. Use an explicit source flag when a package and a local file share a name.
 
+## Maintenance
+
+```sh
+toolbox doctor
+toolbox outdated
+toolbox update --dry-run
+toolbox update jq
+toolbox update --yes
+```
+
+`doctor` checks SQLite, registered files, virtual environments, command links and manager availability. It reports PATH hints and exits with an error for broken registrations. Missing optional managers are fine when no registered packages require them.
+
+`outdated [name]` and `update [name]` use the registry. Omit the name to check all entries. Each update requires confirmation unless you pass `--yes`. A failed check is reported separately and other packages can still update. Homebrew and PDTM use their own version checks. PDTM may run a registered executable to determine its version. Python updates use pip in the existing environment and refresh command links. External manager changes cannot be rolled back if a later registry or link operation fails.
+
+Local updates copy the original file again if its SHA-256 changes. A modified destination blocks the update. Local installation now asks for confirmation too. Use `--yes` for unattended installs.
+
+Automatic installation shows commands for matching sources. If a catalog fails, select a source explicitly. A preview with `--dry-run` leaves the toolbox registry and managed files unchanged. External tools may still query the network or maintain caches.
+
 ## Removal
 
 ```sh
@@ -81,7 +99,7 @@ Toolbox checks its registry, installed Homebrew packages, and the PDTM directory
 > [!WARNING]
 > Review the package name before confirming. For example, if Homebrew provides `npm` through `node`, removing `npm` can remove the entire `node` formula. Removing a managed Python project deletes its whole virtual environment, including any files you added to it.
 
-- Homebrew and PDTM can remove installations made outside toolbox.
+- Homebrew and PDTM can remove installations made outside toolbox. If a manager check fails, narrow the search to a working source. When PDTM confirms a registered file is absent, `remove --pdtm` offers to remove only its registration.
 - Python removal is limited to environments registered by toolbox.
 - Local removal checks the managed copy against its recorded checksum. It refuses to delete modified files or replacement symlinks and leaves the original source file alone.
 
