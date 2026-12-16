@@ -1,0 +1,41 @@
+name: Build toolbox
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+          - runner: macos-15-intel
+            platform: darwin-amd64
+          - runner: macos-15
+            platform: darwin-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Build and verify
+        run: |
+          test "$(go env GOOS)-$(go env GOARCH)" = "${{ matrix.platform }}"
+          go build -trimpath -ldflags="-s -w" -o toolbox .
+          ./toolbox --help
+          tar -czf toolbox-${{ matrix.platform }}.tar.gz toolbox
+      - uses: actions/upload-artifact@v4
+        with:
+          name: toolbox-${{ matrix.platform }}
+          path: toolbox-${{ matrix.platform }}.tar.gz

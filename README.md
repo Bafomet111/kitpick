@@ -4,32 +4,33 @@
 
 **Find, install, and remove command-line tools from one terminal.**
 
-![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=flat-square&logo=python&logoColor=white)
+![Go 1.23+](https://img.shields.io/badge/Go-1.23%2B-007D9C?style=flat-square&logo=go&logoColor=white)
 ![Platform macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-334155?style=flat-square)
-![Python standard library](https://img.shields.io/badge/Python-standard%20library%20only-0F766E?style=flat-square)
+![SQLite](https://img.shields.io/badge/registry-SQLite-0F766E?style=flat-square&logo=sqlite)
 
 [Installation](#installation) · [Quick start](#quick-start) · [Package sources](#package-sources) · [Removal](#removal) · [Development](#development)
 
 </div>
 
-`toolbox` searches Homebrew, PyPI, and PDTM, then shows you which sources offer the tool you want. It also manages standalone executables you already have on disk. A local SQLite registry keeps track of what you installed and where it came from.
+`toolbox` searches Homebrew, PyPI, and PDTM in parallel, then shows you which sources offer the tool you want. It also manages standalone executables you already have on disk. A local SQLite registry keeps track of what you installed and where it came from.
 
 When a command belongs to a larger package, `toolbox remove` shows you the package it would remove before asking for confirmation.
 
 ## Installation
 
-You'll need Python 3.8 or newer on macOS or Linux. The CLI uses the Python standard library. Install Homebrew or PDTM separately to use those sources. PyPI installs require Python's `venv` module with pip support.
-
-Download the [standalone script](./toolbox) or clone this repository. From the directory containing the `toolbox` file, run the following commands.
+Build from source with Go 1.23+, a C compiler and SQLite development headers. On macOS, install the Xcode Command Line Tools with `xcode-select --install`. On Debian or Ubuntu, install `build-essential` and `libsqlite3-dev` alongside Go.
 
 ```sh
+git clone https://github.com/Bafomet111/toolbox.git
+cd toolbox
 mkdir -p "$HOME/.local/bin"
-install -m 755 ./toolbox "$HOME/.local/bin/toolbox"
-export PATH="$HOME/.local/bin:$HOME/.toolbox/bin:$PATH"
-toolbox --help
+go build -trimpath -o "$HOME/.local/bin/toolbox" .
+"$HOME/.local/bin/toolbox" --help
 ```
 
-Add the `export PATH` line to `~/.zshrc` or `~/.bashrc` to keep both directories on your path in new terminals. The first contains `toolbox` itself. The second contains local executables and links to Python commands.
+If `~/.local/bin` is missing from your PATH, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile. To launch local copies and PyPI commands by name, also add `export PATH="$HOME/.toolbox/bin:$PATH"`. Open a new terminal after editing the profile.
+
+The binary uses the system SQLite library. Homebrew and PDTM are optional. Only PyPI installations need Python 3.8+ with `venv` and pip.
 
 > [!NOTE]
 > The CLI currently displays help and prompts in Russian. At confirmation prompts, enter `y` or `да` to proceed. Press Enter to cancel.
@@ -114,11 +115,13 @@ Homebrew and PDTM keep their own installation directories.
 
 ## Development
 
-Edit the Python modules in [src/](./src/), then rebuild the standalone executable and run the [test suite](./test_toolbox.py).
+The CLI uses Go's standard library and links to SQLite through cgo. Run these checks from the repository root.
 
 ```sh
-python3 build.py
-python3 -B -m unittest -v
+go vet ./...
+go test -race ./...
+go build -o dist/toolbox .
+./dist/toolbox --help
 ```
 
-The tests check that the generated `toolbox` file matches the source modules. Include the rebuilt file when committing changes.
+[GitHub Actions](../../actions/workflows/build.yml) builds and tests native binaries for macOS and Linux on arm64 and amd64. Download the matching artifact from a successful run and extract the enclosed tarball to preserve executable permissions.
