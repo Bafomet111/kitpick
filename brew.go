@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -186,12 +187,28 @@ func (c *cli) selectPackage(name string, saved choice) (choice, error) {
 	if c.source == "cask" || c.source == "formula" {
 		kind = c.source
 	}
-	choices, e := c.brewChoices(name, kind, saved)
+	var choices []choice
+	var failures []error
+	if strings.Contains(name, "/") && !automatic {
+		var err error
+		choices, err = c.brewChoices(name, kind, saved)
+		if err != nil {
+			return choice{}, err
+		}
+	} else if binary("brew") != "" || !automatic {
+		for _, k := range brewKinds(kind) {
+			opts, err := c.brewChoices(name, k, saved)
+			if err != nil {
+				failures = append(failures, fmt.Errorf("%s · %w", k, err))
+			}
+			choices = append(choices, opts...)
+		}
+	}
 	if automatic {
 		if pyName.MatchString(name) {
 			v, _, err := pypi(name)
 			if err != nil {
-				return choice{}, usageError("Поиск неполный · PyPI · " + err.Error() + ". Укажите источник явно")
+				failures = append(failures, fmt.Errorf("PyPI · %w", err))
 			}
 			if v != "" {
 				choices = append(choices, choice{"pip", name, ""})
@@ -200,19 +217,27 @@ func (c *cli) selectPackage(name string, saved choice) (choice, error) {
 		if binary("pdtm") != "" {
 			names, err := pdtmCatalog()
 			if err != nil {
-				return choice{}, usageError("Поиск неполный · " + err.Error() + ". Укажите источник явно")
+				failures = append(failures, err)
 			}
 			if slices.Contains(names, name) {
 				choices = append(choices, choice{"pdtm", name, ""})
 			}
 		}
 	}
-	if e != nil {
-		return choice{}, usageError("Поиск неполный · " + e.Error() + ". Укажите источник явно")
-	}
 	var labels []string
 	for _, v := range choices {
-		labels = append(labels, details(v.kind, v.ref, v.origin))
+		labels = append(labels, details(v.kind, v.ref, v.origin)+"\n   → toolbox install --"+v.kind+" "+v.ref)
+	}
+	if len(labels) > 0 && (automatic || len(labels) > 1) {
+		fmt.Println("Источники установки")
+	}
+	if len(failures) > 0 || (automatic && len(labels) == 1) {
+		for i, label := range labels {
+			fmt.Printf("%d. %s\n", i+1, label)
+		}
+	}
+	if len(failures) > 0 {
+		return choice{}, usageError("Поиск неполный · " + errors.Join(failures...).Error() + ". Укажите источник явно")
 	}
 	i, e := c.choose(labels)
 	if e != nil || i < 0 {

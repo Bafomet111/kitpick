@@ -2,13 +2,10 @@ package main
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
@@ -95,10 +92,15 @@ func (c *cli) local(name string, row []string) error {
 	if row != nil || exists(dst) {
 		return usageError("Уже существует " + dst)
 	}
-	if c.dry {
-		fmt.Println("Планируется копирование", path, dst)
-		return nil
+	fmt.Println("Копирование ·", path, "→", dst)
+	if e = c.approveInstall(); e != nil || c.dry {
+		return e
 	}
+	return c.copyLocal(name, path, "")
+}
+
+func (c *cli) copyLocal(name, path, expected string) error {
+	dst := join(c.bin, name)
 	src, e := os.Open(path)
 	if e != nil {
 		return e
@@ -121,10 +123,22 @@ func (c *cli) local(name string, row []string) error {
 	if err != nil {
 		return err
 	}
+	sum := fmt.Sprintf("%x", h.Sum(nil))
+	action := "install"
+	if expected != "" {
+		if expected != path+" · SHA256 "+sum {
+			return usageError("Источник изменился")
+		}
+		action = "local update"
+	}
 	if e = os.Link(tmp.Name(), dst); e != nil {
 		return e
 	}
-	if e = c.db.record("install", name, []string{"INSERT INTO apps VALUES(?,?,?)", name, path, fmt.Sprintf("%x", h.Sum(nil))}); e != nil {
+	statement := "INSERT INTO apps VALUES(?,?,?)"
+	if expected != "" {
+		statement += " ON CONFLICT(name) DO UPDATE SET hash=excluded.hash"
+	}
+	if e = c.db.record(action, name, []string{statement, name, path, sum}); e != nil {
 		os.Remove(dst)
 		return e
 	}
@@ -188,6 +202,9 @@ func (c *cli) installOrInfo() error {
 			return usageError("Недопустимое имя файла")
 		}
 		return c.local(name, row)
+	}
+	if c.cmd == "install" && c.source == "" && saved.kind != "" {
+		fmt.Printf("Сохранённый источник · %s · %s\nВсе источники → toolbox search %s\nОбновление → toolbox update %s\n", saved.kind, first(saved.ref, name), name, name)
 	}
 	kind := c.source
 	if kind == "" || kind == "brew" {
@@ -337,24 +354,12 @@ func (c *cli) python(name string, managed bool) error {
 	if e = execute(env, python, "-I", "-m", "pip", "--isolated", "install", "--index-url", "https://pypi.org/simple", name); e != nil {
 		return e
 	}
-	const script = `from importlib.metadata import distribution
-import sys,json
-print(json.dumps([e.name for e in distribution(sys.argv[1]).entry_points if e.group in ('console_scripts','gui_scripts')]))`
-	raw, e := exec.Command(python, "-I", "-c", script, name).Output()
+	names, e := pythonCommands(python, name)
 	if e != nil {
 		return e
 	}
-	var names []string
-	if e = json.Unmarshal(raw, &names); e != nil {
-		return e
-	}
-	slices.Sort(names)
-	names = slices.Compact(names)
 	changes := [][]string{{"INSERT INTO packages VALUES(?,'pip')", name}}
 	for _, exe := range names {
-		if !scriptName.MatchString(exe) {
-			return usageError("Недопустимое имя команды")
-		}
 		link := join(c.bin, exe)
 		if e = os.Symlink(join(env, "bin", exe), link); e != nil {
 			return e

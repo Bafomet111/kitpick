@@ -48,7 +48,14 @@ func brew(args ...string) (string, error) {
 	if path == "" {
 		return "", usageError("Homebrew не найден")
 	}
-	out, e := exec.Command(path, args...).Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, args...)
+	cmd.WaitDelay = time.Second
+	out, e := cmd.Output()
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("Homebrew · %w", ctx.Err())
+	}
 	if err, ok := e.(*exec.ExitError); ok {
 		msg := strings.TrimSpace(string(err.Stderr))
 		if args[0] == "search" && err.ExitCode() == 1 && strings.Contains(msg, "No formulae or casks found") {
