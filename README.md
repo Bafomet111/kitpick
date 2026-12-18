@@ -12,7 +12,7 @@
 
 </div>
 
-`toolbox` searches Homebrew, PyPI, and PDTM in parallel, then shows you which sources offer the tool you want. It also manages standalone executables you already have on disk. A local SQLite registry keeps track of what you installed and where it came from.
+`toolbox` searches PyPI and detected package managers (Homebrew, PDTM, APT, DNF, and Pacman) in parallel, then shows you which sources offer the tool you want. It also manages standalone executables you already have on disk. A local SQLite registry keeps track of what you installed and where it came from.
 
 When a command belongs to a larger package, `toolbox remove` shows you the package it would remove before asking for confirmation.
 
@@ -35,12 +35,12 @@ The binary uses the system SQLite library. Homebrew and PDTM are optional. Only 
 
 ## Quick start
 
-Search for `jq`, preview the Homebrew formula, then install it.
+Search for `jq`, preview the available sources, then choose one to install.
 
 ```sh
 toolbox search jq
-toolbox install --formula jq --dry-run
-toolbox install --formula jq
+toolbox install jq --dry-run
+toolbox install jq
 ```
 
 Inspect the installed package and review your changes.
@@ -51,12 +51,15 @@ toolbox list
 toolbox history
 ```
 
-You can also run `toolbox install jq` to search across sources. If several packages match, choose one from the numbered list. If a catalog lookup fails, specify a source explicitly to continue.
+If several packages match, choose one from the numbered list. If a catalog lookup fails, specify a source explicitly to continue.
 
 ## Package sources
 
 | Source | Example | What happens |
 | --- | --- | --- |
+| APT (Debian, Ubuntu, Kali) | `toolbox install --apt jq` | Installs through apt-get |
+| DNF (Fedora) | `toolbox install --dnf jq` | Uses DNF with repoquery and RPM |
+| Pacman (Arch Linux) | `toolbox install --pacman jq` | Installs from sync repositories |
 | Homebrew formula | `toolbox install --formula ripgrep` | Installs a formula through Homebrew |
 | Homebrew cask | `toolbox install --cask firefox` | Installs an application through Homebrew |
 | PyPI | `toolbox install --pip black` | Creates a private virtual environment and links its commands into `~/.toolbox/bin` |
@@ -66,6 +69,16 @@ You can also run `toolbox install jq` to search across sources. If several packa
 Use `--brew` to consider both formulas and casks. To narrow a Homebrew search to a GitHub or GitLab repository owner, run `toolbox install jq --owner jqlang`. PyPI searches require an exact project name.
 
 A path such as `./demo` or an existing file in the current directory selects local installation. Use an explicit source flag when a package and a local file share a name.
+
+### Linux package managers
+
+Run `toolbox doctor` to see which managers are available. Toolbox detects system managers on PATH and also checks `/home/linuxbrew/.linuxbrew/bin/brew` for Homebrew.
+
+Use the same manager flag for search, package details, and installed packages. For example, try `toolbox search --apt jq`, `toolbox info --apt jq`, or `toolbox list --apt`. Use exact package names for installation and removal.
+
+Run toolbox as your regular user. It calls `sudo` for system changes unless already running as root. The manager may also ask for confirmation. Passing `--yes` accepts its transaction, including dependency changes. A dry run previews the command without resolving the full transaction.
+
+APT and Pacman use local repository indexes. Keep them current with your distribution's normal update process. On Arch, use full system upgrades to keep dependencies in sync.
 
 ## Maintenance
 
@@ -79,7 +92,7 @@ toolbox update --yes
 
 `doctor` checks SQLite, registered files, virtual environments, command links and manager availability. It reports PATH hints and exits with an error for broken registrations. Missing optional managers are fine when no registered packages require them.
 
-`outdated [name]` and `update [name]` use the registry. Omit the name to check all entries. Each update requires confirmation unless you pass `--yes`. A failed check is reported separately and other packages can still update. Homebrew and PDTM use their own version checks. PDTM may run a registered executable to determine its version. Python updates use pip in the existing environment and refresh command links. External manager changes cannot be rolled back if a later registry or link operation fails.
+`outdated [name]` and `update [name]` use the registry. Omit the name to check all entries. Each update requires confirmation unless you pass `--yes`. A failed check is reported separately and other packages can still update. System packages use their registered manager for version checks and individual updates. Homebrew and PDTM use their own version checks. PDTM may run a registered executable to determine its version. Python updates use pip in the existing environment and refresh command links. External manager changes cannot be rolled back if a later registry or link operation fails.
 
 Local updates copy the original file again if its SHA-256 changes. A modified destination blocks the update. Local installation now asks for confirmation too. Use `--yes` for unattended installs.
 
@@ -91,6 +104,8 @@ Automatic installation shows commands for matching sources. If a catalog fails, 
 toolbox remove jq --dry-run
 toolbox remove jq
 ```
+
+For system packages installed outside toolbox, specify the manager explicitly, for example `toolbox remove --apt jq --dry-run`. Registered packages use their saved manager.
 
 Toolbox checks its registry, installed Homebrew packages, and the PDTM directory. It can also look up a Python project by a command it provides. If several installations match, select one or narrow the search with `--formula`, `--cask`, `--brew`, `--pip`, `--pdtm`, or `--local`.
 

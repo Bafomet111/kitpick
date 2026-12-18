@@ -63,7 +63,7 @@ func (c *cli) list() error {
 	for _, r := range pkgs {
 		if matches(r[0], c.item) {
 			k := r[1]
-			if k != "pip" && k != "pdtm" {
+			if k == "formula" || k == "cask" || k == "auto" {
 				k = "brew/" + k
 			}
 			fmt.Println(strings.TrimSpace(title(r[0]) + " [" + k + "] " + r[2] + " " + r[3]))
@@ -210,11 +210,28 @@ func (c *cli) installOrInfo() error {
 	if kind == "" || kind == "brew" {
 		kind = first(saved.kind, kind)
 	}
-	if saved.kind != "" && kind != saved.kind && !(saved.kind == "auto" && (kind == "formula" || kind == "cask")) || (kind == "pip" || kind == "pdtm") && (c.source == "brew" || c.owner != "") {
+	if saved.kind != "" && kind != saved.kind && !(saved.kind == "auto" && (kind == "formula" || kind == "cask")) || (kind == "pip" || kind == "pdtm" || systemKind(kind)) && (c.source == "brew" || c.owner != "") {
 		return usageError("Имя занято другим источником")
 	}
 	if c.cmd == "info" {
+		if kind == "" {
+			opts, err := systemMatches(name)
+			if err != nil {
+				return err
+			}
+			for _, opt := range opts {
+				fmt.Println(title(opt.kind))
+				if err = systemInfo(opt.kind, name); err != nil {
+					return err
+				}
+			}
+			if len(opts) > 0 {
+				return nil
+			}
+		}
 		switch kind {
+		case "apt", "dnf", "pacman":
+			return systemInfo(kind, name)
 		case "pip":
 			return c.python(name, saved.kind == "pip")
 		case "pdtm":
@@ -231,13 +248,29 @@ func (c *cli) installOrInfo() error {
 		}
 	}
 	opt := choice{kind, name, ""}
-	if kind != "pip" && kind != "pdtm" {
+	if !systemKind(kind) && kind != "pip" && kind != "pdtm" {
 		opt, e = c.selectPackage(name, saved)
 		if e != nil || opt.kind == "" {
 			return e
 		}
 	}
+	var args []string
 	switch opt.kind {
+	case "apt", "dnf", "pacman":
+		if !localName.MatchString(name) || systemPath(opt.kind) == "" {
+			return usageError("Проверьте имя пакета и установку " + opt.kind)
+		}
+		if kind != "" {
+			names, err := systemNames(opt.kind, name, true)
+			if err != nil {
+				return err
+			}
+			if len(names) == 0 {
+				return usageError("Пакет не найден · " + name)
+			}
+		}
+		args = c.systemCommand(opt.kind, "install", name)
+		fmt.Println("Команда ·", strings.Join(args, " "))
 	case "pip":
 		return c.python(name, saved.kind == "pip")
 	case "pdtm":
@@ -252,6 +285,12 @@ func (c *cli) installOrInfo() error {
 		return e
 	}
 	row := []string{"INSERT OR REPLACE INTO packages VALUES(?,?)", name, opt.kind}
+	if systemKind(opt.kind) {
+		if e = runSystem(args, opt.kind, name, false, ""); e != nil {
+			return e
+		}
+		return c.db.record(opt.kind+" install", name, row)
+	}
 	if opt.kind == "pdtm" {
 		if e = execute("", binary("pdtm"), "-i", name); e != nil {
 			return e

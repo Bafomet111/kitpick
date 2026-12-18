@@ -25,6 +25,9 @@ func (c *cli) inventory() ([]entry, error) {
 	var items []entry
 	for _, r := range rows {
 		p := entry{r[0], r[1], r[2], r[3]}
+		if systemKind(p.kind) && !localName.MatchString(p.name) {
+			return nil, usageError("Некорректное имя системного пакета")
+		}
 		if c.item != "" && c.item != p.name && !(p.kind == "pip" && canonical(c.item) == canonical(p.name)) {
 			continue
 		}
@@ -63,6 +66,9 @@ func (c *cli) doctor() error {
 		}
 		fmt.Println(manager, "·", first(path, "не найден"))
 	}
+	for _, k := range systemSources() {
+		fmt.Println(k, "·", systemPath(k))
+	}
 	var data brewData
 	var checked bool
 	var brewErr error
@@ -70,6 +76,15 @@ func (c *cli) doctor() error {
 	var pdErr error
 	for _, p := range items {
 		switch p.kind {
+		case "apt", "dnf", "pacman":
+			pkgs, err := installedSystem(p.kind)
+			if systemPath(p.kind) == "" {
+				report(p.name, "не найден "+p.kind)
+			} else if err != nil {
+				report(p.name, err.Error())
+			} else if pkgs[p.name] == "" {
+				report(p.name, "пакет отсутствует")
+			}
 		case "local":
 			if state := status(join(c.bin, p.name), p.hash); state != "ok" {
 				report(p.name, state)
@@ -180,6 +195,8 @@ var pdStatus = regexp.MustCompile(`(?m)^\s*\d+\.\s+([\w.+-]+)\s+\(([^)]+)\)([^\n
 
 func (c *cli) available(p entry, brewOutdated func() (string, error)) (string, error) {
 	switch p.kind {
+	case "apt", "dnf", "pacman":
+		return systemUpdate(p.kind, p.name)
 	case "local":
 		if state := status(join(c.bin, p.name), p.hash); state != "ok" {
 			return "", errors.New(state)
@@ -316,6 +333,9 @@ func (c *cli) upgrade(p entry, description string) error {
 	switch p.kind {
 	case "local":
 		return c.refreshLocal(p, description)
+	case "apt", "dnf", "pacman":
+		previous, _, _ := strings.Cut(description, " → ")
+		e = runSystem(c.systemCommand(p.kind, "update", p.name), p.kind, p.name, false, previous)
 	case "pip":
 		return c.refreshPython(p.name)
 	case "pdtm":
