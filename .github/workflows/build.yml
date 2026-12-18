@@ -1,12 +1,29 @@
 name: Build toolbox
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. v1.0.0). Leave blank to build only."
+        type: string
+        required: false
 permissions:
   contents: read
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check release version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ -n "$VERSION" && ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Use v1.2.3 format or leave the version blank."
+            exit 1
+          fi
+
   build:
+    needs: validate
     strategy:
       matrix:
         include:
@@ -35,7 +52,45 @@ jobs:
           go build -trimpath -ldflags="-s -w" -o toolbox .
           ./toolbox --help
           tar -czf toolbox-${{ matrix.platform }}.tar.gz toolbox
+      - name: Test installation
+        run: |
+          shasum -a 256 toolbox-*.tar.gz > SHA256SUMS
+          sed "s|^base=.*|base=file://$PWD|" install.sh > "$RUNNER_TEMP/install.sh"
+          HOME="$RUNNER_TEMP/test-home" sh "$RUNNER_TEMP/install.sh"
+          cmp toolbox "$RUNNER_TEMP/test-home/.local/bin/toolbox"
       - uses: actions/upload-artifact@v4
         with:
           name: toolbox-${{ matrix.platform }}
           path: toolbox-${{ matrix.platform }}.tar.gz
+
+  release:
+    if: inputs.version != ''
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: toolbox-*
+          merge-multiple: true
+          path: release
+      - name: Publish GitHub release
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if git show-ref --verify --quiet "refs/tags/$VERSION"; then
+            test "$(git rev-parse "refs/tags/$VERSION^{commit}")" = "$GITHUB_SHA" || {
+              echo "::error::Tag $VERSION points to a different commit."
+              exit 1
+            }
+          fi
+          sha256sum toolbox-{linux,darwin}-{amd64,arm64}.tar.gz > SHA256SUMS
+          gh release create "$VERSION" --target "$GITHUB_SHA" --generate-notes \
+            ../install.sh SHA256SUMS toolbox-*.tar.gz
