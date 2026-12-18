@@ -1,0 +1,127 @@
+package main
+
+import (
+	"archive/tar"
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestSelfUpdateArgs(t *testing.T) {
+	for _, arg := range []string{"version", "--version"} {
+		o, err := parse([]string{arg})
+		if err != nil || o.cmd != "version" {
+			t.Fatal(o, err)
+		}
+	}
+	o, err := parse([]string{"self-update", "--dry-run", "--yes"})
+	if err != nil || !o.dry || !o.yes {
+		t.Fatal(o, err)
+	}
+	for _, args := range [][]string{{"self-update", "jq"}, {"version", "--yes"}, {"self-update", "--brew"}} {
+		if _, err := parse(args); err == nil {
+			t.Fatal(args)
+		}
+	}
+}
+
+func TestSelfUpdate(t *testing.T) {
+	const tag = "v1.10.0"
+	for _, tc := range []struct {
+		name, current string
+		requests      int
+		fail          bool
+	}{
+		{"upgrade", "v1.9.9", 3, false},
+		{"same", tag, 1, false},
+		{"downgrade", "v2.0.0", 1, false},
+		{"preview", "v1.0.0", 1, false},
+		{"decline", "v1.0.0", 1, false},
+		{"checksum", "v1.0.0", 3, true},
+		{"truncated", "v1.0.0", 3, true},
+		{"wrong-version", "v1.0.0", 3, true},
+		{"unsafe-path", "v1.0.0", 3, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := join(dir, "toolbox")
+			if err := os.WriteFile(path, []byte("original"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			version := tag
+			if tc.name == "wrong-version" {
+				version = "v0.0.1"
+			}
+			script := "#!/bin/sh\ntest \"$1\" = --version || exit 1\necho '" + versionLine(version) + " today'\n"
+			entry := "toolbox"
+			if tc.name == "unsafe-path" {
+				entry = "../toolbox"
+			}
+			var data bytes.Buffer
+			gz := gzip.NewWriter(&data)
+			tw := tar.NewWriter(gz)
+			if err := tw.WriteHeader(&tar.Header{Name: entry, Mode: 0755, Size: int64(len(script))}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.WriteString(tw, script); err != nil {
+				t.Fatal(err)
+			}
+			if err := tw.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := gz.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "truncated" {
+				data.Truncate(data.Len() - 4)
+			}
+			name := "toolbox-" + platform + ".tar.gz"
+			base := "https://github.com/" + repo + "/releases/download/" + tag + "/"
+			sums := fmt.Sprintf("%x  %s\n", sha256.Sum256(data.Bytes()), name)
+			if tc.name == "checksum" {
+				sums = "bad"
+			}
+			requests := 0
+			client := &http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
+				requests++
+				var body string
+				switch r.URL.String() {
+				case "https://api.github.com/repos/" + repo + "/releases/latest":
+					body = `{"tag_name":"v1.10.0"}`
+				case base + "SHA256SUMS":
+					body = sums
+				case base + name:
+					body = data.String()
+				default:
+					t.Fatal(r.URL)
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			c := cli{options: options{dry: tc.name == "preview", yes: tc.name != "decline"}, interactive: true}
+			if tc.name == "decline" {
+				c.input = bufio.NewReader(strings.NewReader("n\n"))
+			}
+			err := c.updateBinary(client, path, tc.current)
+			if (err != nil) != tc.fail || requests != tc.requests {
+				t.Fatalf("requests=%d err=%v", requests, err)
+			}
+			want := "original"
+			if tc.name == "upgrade" {
+				want = script
+			}
+			if got, err := os.ReadFile(path); err != nil || string(got) != want {
+				t.Fatalf("binary=%q err=%v", got, err)
+			}
+			if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+				t.Fatal(files, err)
+			}
+		})
+	}
+}

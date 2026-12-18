@@ -17,6 +17,8 @@ import (
 
 const help = `toolbox · управление программами
 
+  version, --version                               Версия, платформа и дата сборки
+  self-update [--dry-run] [--yes]                  Обновить сам toolbox из GitHub Releases
   setup [--brew|--pip|--pdtm|--full]               Проверить и установить компоненты
   install ИМЯ|ПУТЬ [--name ИМЯ] [--owner ВЛАДЕЛЕЦ]  Установить пакет или скопировать файл
   search ЗАПРОС [ИСТОЧНИК]                         Найти пакет (PyPI по точному имени)
@@ -33,7 +35,7 @@ const help = `toolbox · управление программами
 Для search, install, info, remove и list доступны --brew, --pdtm, --apt, --dnf и --pacman.
 Для search, install, info и remove также доступен --pip. Для install, info и remove — --formula и --cask.
 Для удаления системного пакета вне реестра явно укажите менеджер.
-Для setup, install, update и remove доступны --dry-run (план) и --yes (подтверждение).
+Для setup, install, update, self-update и remove доступны --dry-run (план) и --yes (подтверждение).
 `
 
 type usageError string
@@ -55,7 +57,10 @@ func parse(args []string) (options, error) {
 		o.cmd = "help"
 		return o, nil
 	}
-	allowed, ok := map[string]string{"setup": "brew pip pdtm full", "list": "brew pdtm", "search": "brew pip pdtm", "info": "brew formula cask pip pdtm", "install": "brew formula cask pip pdtm", "remove": "brew formula cask pip pdtm local", "pdtm": "", "history": "", "discover": "", "doctor": "", "update": "", "outdated": ""}[o.cmd]
+	if o.cmd == "--version" {
+		o.cmd = "version"
+	}
+	allowed, ok := map[string]string{"version": "", "self-update": "", "setup": "brew pip pdtm full", "list": "brew pdtm", "search": "brew pip pdtm", "info": "brew formula cask pip pdtm", "install": "brew formula cask pip pdtm", "remove": "brew formula cask pip pdtm local", "pdtm": "", "history": "", "discover": "", "doctor": "", "update": "", "outdated": ""}[o.cmd]
 	if !ok {
 		if o.cmd == "inatall" {
 			return o, usageError("Неизвестная команда inatall. Возможно, вы имели в виду install.")
@@ -99,7 +104,7 @@ func parse(args []string) (options, error) {
 			}
 			continue
 		}
-		if !eq && (o.cmd == "setup" || o.cmd == "install" || o.cmd == "remove" || o.cmd == "update") {
+		if !eq && (o.cmd == "setup" || o.cmd == "install" || o.cmd == "remove" || o.cmd == "update" || o.cmd == "self-update") {
 			if a == "--yes" {
 				o.yes = true
 				continue
@@ -253,6 +258,8 @@ func (c *cli) lock(name string) (*os.File, error) {
 
 func (c *cli) run() error {
 	switch c.cmd {
+	case "self-update":
+		return c.selfUpdate()
 	case "setup":
 		return c.setupComponents()
 	case "help":
@@ -354,6 +361,10 @@ func run(args []string) error {
 	o, e := parse(args)
 	if e != nil {
 		return e
+	}
+	if o.cmd == "version" {
+		fmt.Println(versionLine(buildVersion), buildDate)
+		return nil
 	}
 	home, e := os.UserHomeDir()
 	if e != nil {

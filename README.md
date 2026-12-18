@@ -35,6 +35,18 @@ To choose a mode, replace `| sh` in the command above with one of the following 
 
 If `~/.local/bin` is missing from your PATH, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile. To launch local copies and PyPI commands by name, also add `export PATH="$HOME/.toolbox/bin:$PATH"`. Open a new terminal after editing the profile.
 
+### Updating toolbox
+
+```sh
+toolbox version                # Show version, platform and UTC build time
+toolbox self-update --dry-run  # Check the latest release without downloading the archive
+toolbox self-update            # Confirm before replacing the running executable
+```
+
+Use `--yes` to skip confirmation in scripts. Toolbox checks for a newer release only when you run `self-update`. It verifies the archive against the release's SHA-256 checksum, runs the new binary with `--version`, then atomically replaces the executable. The registry and installed tools stay untouched. Use `toolbox update` for managed packages.
+
+Source builds and workflow builds without a release version report `dev` and skip self-updates. If your copy predates `self-update`, run the installation command above once to switch to a release that supports it.
+
 ### Optional components
 
 Run `toolbox setup` to repeat the interactive check. Use `toolbox setup --full --dry-run` to preview all commands or select one component.

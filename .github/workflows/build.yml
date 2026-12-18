@@ -47,11 +47,15 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - name: Build and verify
+        env:
+          VERSION: ${{ inputs.version || 'dev' }}
         run: |
           test "$(go env GOOS)-$(go env GOARCH)" = "${{ matrix.platform }}"
-          go build -trimpath -ldflags="-s -w" -o toolbox .
+          built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          go build -trimpath -ldflags="-s -w -X main.buildVersion=$VERSION -X main.buildDate=$built" -o toolbox .
+          test "$(./toolbox --version)" = "toolbox $VERSION ${{ matrix.platform }} $built"
           ./toolbox --help
-          tar -czf toolbox-${{ matrix.platform }}.tar.gz toolbox
+          COPYFILE_DISABLE=1 tar -czf toolbox-${{ matrix.platform }}.tar.gz toolbox
       - name: Test installation
         run: |
           shasum -a 256 toolbox-*.tar.gz > SHA256SUMS
