@@ -69,6 +69,7 @@ func (c *cli) doctor() error {
 	for _, k := range systemSources() {
 		fmt.Println(k, "·", systemPath(k))
 	}
+	reportPython()
 	var data brewData
 	var checked bool
 	var brewErr error
