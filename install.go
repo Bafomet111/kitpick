@@ -213,6 +213,17 @@ func (c *cli) installOrInfo() error {
 	if saved.kind != "" && kind != saved.kind && !(saved.kind == "auto" && (kind == "formula" || kind == "cask")) || (kind == "pip" || kind == "pdtm" || systemKind(kind)) && (c.source == "brew" || c.owner != "") {
 		return usageError("Имя занято другим источником")
 	}
+	if c.cmd == "install" {
+		manager := kind
+		if c.owner != "" || kind == "formula" || kind == "cask" || kind == "auto" {
+			manager = "brew"
+		}
+		if manager == "brew" || manager == "pdtm" {
+			if e := c.requireComponent(manager); e != nil {
+				return e
+			}
+		}
+	}
 	if c.cmd == "info" {
 		if kind == "" {
 			opts, err := systemMatches(name)
@@ -371,6 +382,9 @@ func (c *cli) python(name string, managed bool) error {
 	if e = c.approveInstall(); e != nil || c.dry {
 		return e
 	}
+	if e = c.requireComponent("pip"); e != nil {
+		return e
+	}
 	if e = directory(filepath.Dir(env)); e != nil {
 		return e
 	}
@@ -387,7 +401,7 @@ func (c *cli) python(name string, managed bool) error {
 			os.RemoveAll(env)
 		}
 	}()
-	if e = execute("", "python3", "-I", "-m", "venv", env); e != nil {
+	if e = execute("", pythonPath(), "-I", "-m", "venv", env); e != nil {
 		return e
 	}
 	if e = execute(env, python, "-I", "-m", "pip", "--isolated", "install", "--index-url", "https://pypi.org/simple", name); e != nil {

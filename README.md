@@ -18,17 +18,34 @@ When a command belongs to a larger package, `toolbox remove` shows you the packa
 
 ## Installation
 
-Install or upgrade toolbox on macOS or Linux (arm64 or amd64) without Go or sudo.
+Install or upgrade toolbox on macOS or Linux (arm64 or amd64). The binary itself needs neither Go nor administrator privileges.
 
 ```sh
 curl -fsSL https://github.com/Bafomet111/toolbox/releases/latest/download/install.sh | sh
 ```
 
-The installer selects the [latest release](https://github.com/Bafomet111/toolbox/releases/latest) for your system, checks the archive's SHA-256 checksum, and runs `--help` before replacing `~/.local/bin/toolbox`. It requires `curl`, `tar`, and either `sha256sum` or `shasum`.
+The installer selects the [latest release](https://github.com/Bafomet111/toolbox/releases/latest) for your system, checks the archive's SHA-256 checksum, and runs `--help` before replacing `~/.local/bin/toolbox`. The command above requires `curl` to start. The installer checks for `tar`, `gzip`, and either `sha256sum` or `shasum`. On Linux it can offer to install missing tools or the SQLite runtime through APT, DNF, or Pacman.
+
+On first install, toolbox shows the detected managers and asks about each missing optional component. Press Enter to skip one. Without a terminal, it only reports optional dependencies. Upgrades skip this step.
+
+To choose a mode, replace `| sh` in the command above with one of the following options.
+
+- `| sh -s -- --minimal` installs only toolbox and reports missing requirements without installing them.
+- `| sh -s -- --full` requests all missing components without toolbox prompts, including Homebrew, Python and PDTM. System changes may require sudo. If an optional installation fails, the toolbox binary remains installed.
 
 If `~/.local/bin` is missing from your PATH, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile. To launch local copies and PyPI commands by name, also add `export PATH="$HOME/.toolbox/bin:$PATH"`. Open a new terminal after editing the profile.
 
-The binary uses the system SQLite library. Homebrew and PDTM are optional. Only PyPI installations need Python 3.8+ with `venv` and pip.
+### Optional components
+
+Run `toolbox setup` to repeat the interactive check. Use `toolbox setup --full --dry-run` to preview all commands or select one component.
+
+| Command | What it sets up |
+| --- | --- |
+| `toolbox setup --brew` | [Homebrew](https://brew.sh/) through its official installer |
+| `toolbox setup --pip` | Python 3.8+, pip and venv for isolated PyPI installations |
+| `toolbox setup --pdtm` | [PDTM](https://github.com/projectdiscovery/pdtm) in `~/go/bin` via `go install`, including Go if missing |
+
+Setup uses a detected Linux package manager or Homebrew for Python and Go. It skips components already present. Add `--yes` to approve the selected setup. Interactive package installs can also offer to set up a missing manager. In scripts, run setup separately before `toolbox install --yes`.
 
 > [!NOTE]
 > The CLI currently displays help and prompts in Russian. At confirmation prompts, enter `y` or `да` to proceed. Press Enter to cancel.

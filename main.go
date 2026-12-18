@@ -17,6 +17,7 @@ import (
 
 const help = `toolbox · управление программами
 
+  setup [--brew|--pip|--pdtm|--full]               Проверить и установить компоненты
   install ИМЯ|ПУТЬ [--name ИМЯ] [--owner ВЛАДЕЛЕЦ]  Установить пакет или скопировать файл
   search ЗАПРОС [ИСТОЧНИК]                         Найти пакет (PyPI по точному имени)
   info ИМЯ                                         Сведения о пакете
@@ -32,7 +33,7 @@ const help = `toolbox · управление программами
 Для search, install, info, remove и list доступны --brew, --pdtm, --apt, --dnf и --pacman.
 Для search, install, info и remove также доступен --pip. Для install, info и remove — --formula и --cask.
 Для удаления системного пакета вне реестра явно укажите менеджер.
-Для install, update и remove доступны --dry-run (план) и --yes (подтверждение).
+Для setup, install, update и remove доступны --dry-run (план) и --yes (подтверждение).
 `
 
 type usageError string
@@ -54,14 +55,14 @@ func parse(args []string) (options, error) {
 		o.cmd = "help"
 		return o, nil
 	}
-	allowed, ok := map[string]string{"list": "brew pdtm", "search": "brew pip pdtm", "info": "brew formula cask pip pdtm", "install": "brew formula cask pip pdtm", "remove": "brew formula cask pip pdtm local", "pdtm": "", "history": "", "discover": "", "doctor": "", "update": "", "outdated": ""}[o.cmd]
+	allowed, ok := map[string]string{"setup": "brew pip pdtm full", "list": "brew pdtm", "search": "brew pip pdtm", "info": "brew formula cask pip pdtm", "install": "brew formula cask pip pdtm", "remove": "brew formula cask pip pdtm local", "pdtm": "", "history": "", "discover": "", "doctor": "", "update": "", "outdated": ""}[o.cmd]
 	if !ok {
 		if o.cmd == "inatall" {
 			return o, usageError("Неизвестная команда inatall. Возможно, вы имели в виду install.")
 		}
 		return o, usageError(help)
 	}
-	if allowed != "" {
+	if allowed != "" && o.cmd != "setup" {
 		allowed += " " + strings.Join(systemKinds, " ")
 	}
 	var items []string
@@ -98,7 +99,7 @@ func parse(args []string) (options, error) {
 			}
 			continue
 		}
-		if !eq && (o.cmd == "install" || o.cmd == "remove" || o.cmd == "update") {
+		if !eq && (o.cmd == "setup" || o.cmd == "install" || o.cmd == "remove" || o.cmd == "update") {
 			if a == "--yes" {
 				o.yes = true
 				continue
@@ -116,6 +117,12 @@ func parse(args []string) (options, error) {
 		return o, usageError("Недопустимый параметр " + a)
 	}
 	optional := o.cmd == "list" || o.cmd == "update" || o.cmd == "outdated"
+	if o.cmd == "setup" {
+		if len(items) > 0 {
+			return o, usageError(help)
+		}
+		return o, nil
+	}
 	if len(items) > 1 || !optional && (len(items) == 1) != (allowed != "") {
 		return o, usageError(help)
 	}
@@ -246,6 +253,8 @@ func (c *cli) lock(name string) (*os.File, error) {
 
 func (c *cli) run() error {
 	switch c.cmd {
+	case "setup":
+		return c.setupComponents()
 	case "help":
 		fmt.Print(help)
 		return nil
