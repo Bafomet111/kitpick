@@ -18,15 +18,13 @@ When a command belongs to a larger package, `toolbox remove` shows you the packa
 
 ## Installation
 
-Build from source with Go 1.23+, a C compiler and SQLite development headers. On macOS, install the Xcode Command Line Tools with `xcode-select --install`. On Debian or Ubuntu, install `build-essential` and `libsqlite3-dev` alongside Go.
+Install or upgrade toolbox on macOS or Linux (arm64 or amd64) without Go or sudo.
 
 ```sh
-git clone https://github.com/Bafomet111/toolbox.git
-cd toolbox
-mkdir -p "$HOME/.local/bin"
-go build -trimpath -o "$HOME/.local/bin/toolbox" .
-"$HOME/.local/bin/toolbox" --help
+curl -fsSL https://github.com/Bafomet111/toolbox/releases/latest/download/install.sh | sh
 ```
+
+The installer selects the [latest release](https://github.com/Bafomet111/toolbox/releases/latest) for your system, checks the archive's SHA-256 checksum, and runs `--help` before replacing `~/.local/bin/toolbox`. It requires `curl`, `tar`, and either `sha256sum` or `shasum`.
 
 If `~/.local/bin` is missing from your PATH, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile. To launch local copies and PyPI commands by name, also add `export PATH="$HOME/.toolbox/bin:$PATH"`. Open a new terminal after editing the profile.
 
@@ -133,7 +131,7 @@ Homebrew and PDTM keep their own installation directories.
 
 ## Development
 
-The CLI uses Go's standard library and links to SQLite through cgo. Run these checks from the repository root.
+Building from source requires Go 1.23+, a C compiler and SQLite development headers for cgo. On macOS, run `xcode-select --install`. On Debian or Ubuntu, install `build-essential` and `libsqlite3-dev` alongside Go. Run these checks from the repository root.
 
 ```sh
 go vet ./...
@@ -142,4 +140,9 @@ go build -o dist/toolbox .
 ./dist/toolbox --help
 ```
 
-[GitHub Actions](../../actions/workflows/build.yml) builds and tests native binaries for macOS and Linux on arm64 and amd64. Download the matching artifact from a successful run and extract the enclosed tarball to preserve executable permissions.
+### Manual builds and releases
+
+Open [Actions → Build toolbox](../../actions/workflows/build.yml), click **Run workflow**, and select a branch. Pushes, tags, and pull requests do not start builds.
+
+- Leave **Release version** blank to test and build all four platforms. Download the archives from the workflow run.
+- Enter a version such as `v1.0.0` to also publish the archives, `SHA256SUMS`, and `install.sh` to GitHub Releases after all checks pass. The workflow creates the tag on the selected commit if needed.
