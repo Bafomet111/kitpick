@@ -205,6 +205,11 @@ func (c *cli) selectPackage(name string, saved choice) (choice, error) {
 		}
 	}
 	if automatic {
+		opts, err := systemMatches(name)
+		choices = append(choices, opts...)
+		if err != nil {
+			failures = append(failures, err)
+		}
 		if pyName.MatchString(name) {
 			v, _, err := pypi(name)
 			if err != nil {

@@ -12,37 +12,52 @@
 
 </div>
 
-`toolbox` searches Homebrew, PyPI, and PDTM in parallel, then shows you which sources offer the tool you want. It also manages standalone executables you already have on disk. A local SQLite registry keeps track of what you installed and where it came from.
+`toolbox` searches PyPI and detected package managers (Homebrew, PDTM, APT, DNF, and Pacman) in parallel, then shows you which sources offer the tool you want. It also manages standalone executables you already have on disk. A local SQLite registry keeps track of what you installed and where it came from.
 
 When a command belongs to a larger package, `toolbox remove` shows you the package it would remove before asking for confirmation.
 
 ## Installation
 
-Build from source with Go 1.23+, a C compiler and SQLite development headers. On macOS, install the Xcode Command Line Tools with `xcode-select --install`. On Debian or Ubuntu, install `build-essential` and `libsqlite3-dev` alongside Go.
+Install or upgrade toolbox on macOS or Linux (arm64 or amd64). The binary itself needs neither Go nor administrator privileges.
 
 ```sh
-git clone https://github.com/Bafomet111/toolbox.git
-cd toolbox
-mkdir -p "$HOME/.local/bin"
-go build -trimpath -o "$HOME/.local/bin/toolbox" .
-"$HOME/.local/bin/toolbox" --help
+curl -fsSL https://github.com/Bafomet111/toolbox/releases/latest/download/install.sh | sh
 ```
+
+The installer selects the [latest release](https://github.com/Bafomet111/toolbox/releases/latest) for your system, checks the archive's SHA-256 checksum, and runs `--help` before replacing `~/.local/bin/toolbox`. The command above requires `curl` to start. The installer checks for `tar`, `gzip`, and either `sha256sum` or `shasum`. On Linux it can offer to install missing tools or the SQLite runtime through APT, DNF, or Pacman.
+
+On first install, toolbox shows the detected managers and asks about each missing optional component. Press Enter to skip one. Without a terminal, it only reports optional dependencies. Upgrades skip this step.
+
+To choose a mode, replace `| sh` in the command above with one of the following options.
+
+- `| sh -s -- --minimal` installs only toolbox and reports missing requirements without installing them.
+- `| sh -s -- --full` requests all missing components without toolbox prompts, including Homebrew, Python and PDTM. System changes may require sudo. If an optional installation fails, the toolbox binary remains installed.
 
 If `~/.local/bin` is missing from your PATH, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile. To launch local copies and PyPI commands by name, also add `export PATH="$HOME/.toolbox/bin:$PATH"`. Open a new terminal after editing the profile.
 
-The binary uses the system SQLite library. Homebrew and PDTM are optional. Only PyPI installations need Python 3.8+ with `venv` and pip.
+### Optional components
+
+Run `toolbox setup` to repeat the interactive check. Use `toolbox setup --full --dry-run` to preview all commands or select one component.
+
+| Command | What it sets up |
+| --- | --- |
+| `toolbox setup --brew` | [Homebrew](https://brew.sh/) through its official installer |
+| `toolbox setup --pip` | Python 3.8+, pip and venv for isolated PyPI installations |
+| `toolbox setup --pdtm` | [PDTM](https://github.com/projectdiscovery/pdtm) in `~/go/bin` via `go install`, including Go if missing |
+
+Setup uses a detected Linux package manager or Homebrew for Python and Go. It skips components already present. Add `--yes` to approve the selected setup. Interactive package installs can also offer to set up a missing manager. In scripts, run setup separately before `toolbox install --yes`.
 
 > [!NOTE]
 > The CLI currently displays help and prompts in Russian. At confirmation prompts, enter `y` or `да` to proceed. Press Enter to cancel.
 
 ## Quick start
 
-Search for `jq`, preview the Homebrew formula, then install it.
+Search for `jq`, preview the available sources, then choose one to install.
 
 ```sh
 toolbox search jq
-toolbox install --formula jq --dry-run
-toolbox install --formula jq
+toolbox install jq --dry-run
+toolbox install jq
 ```
 
 Inspect the installed package and review your changes.
@@ -53,12 +68,15 @@ toolbox list
 toolbox history
 ```
 
-You can also run `toolbox install jq` to search across sources. If several packages match, choose one from the numbered list. If a catalog lookup fails, specify a source explicitly to continue.
+If several packages match, choose one from the numbered list. If a catalog lookup fails, specify a source explicitly to continue.
 
 ## Package sources
 
 | Source | Example | What happens |
 | --- | --- | --- |
+| APT (Debian, Ubuntu, Kali) | `toolbox install --apt jq` | Installs through apt-get |
+| DNF (Fedora) | `toolbox install --dnf jq` | Uses DNF with repoquery and RPM |
+| Pacman (Arch Linux) | `toolbox install --pacman jq` | Installs from sync repositories |
 | Homebrew formula | `toolbox install --formula ripgrep` | Installs a formula through Homebrew |
 | Homebrew cask | `toolbox install --cask firefox` | Installs an application through Homebrew |
 | PyPI | `toolbox install --pip black` | Creates a private virtual environment and links its commands into `~/.toolbox/bin` |
@@ -68,6 +86,16 @@ You can also run `toolbox install jq` to search across sources. If several packa
 Use `--brew` to consider both formulas and casks. To narrow a Homebrew search to a GitHub or GitLab repository owner, run `toolbox install jq --owner jqlang`. PyPI searches require an exact project name.
 
 A path such as `./demo` or an existing file in the current directory selects local installation. Use an explicit source flag when a package and a local file share a name.
+
+### Linux package managers
+
+Run `toolbox doctor` to see which managers are available. Toolbox detects system managers on PATH and also checks `/home/linuxbrew/.linuxbrew/bin/brew` for Homebrew.
+
+Use the same manager flag for search, package details, and installed packages. For example, try `toolbox search --apt jq`, `toolbox info --apt jq`, or `toolbox list --apt`. Use exact package names for installation and removal.
+
+Run toolbox as your regular user. It calls `sudo` for system changes unless already running as root. The manager may also ask for confirmation. Passing `--yes` accepts its transaction, including dependency changes. A dry run previews the command without resolving the full transaction.
+
+APT and Pacman use local repository indexes. Keep them current with your distribution's normal update process. On Arch, use full system upgrades to keep dependencies in sync.
 
 ## Maintenance
 
@@ -81,7 +109,7 @@ toolbox update --yes
 
 `doctor` checks SQLite, registered files, virtual environments, command links and manager availability. It reports PATH hints and exits with an error for broken registrations. Missing optional managers are fine when no registered packages require them.
 
-`outdated [name]` and `update [name]` use the registry. Omit the name to check all entries. Each update requires confirmation unless you pass `--yes`. A failed check is reported separately and other packages can still update. Homebrew and PDTM use their own version checks. PDTM may run a registered executable to determine its version. Python updates use pip in the existing environment and refresh command links. External manager changes cannot be rolled back if a later registry or link operation fails.
+`outdated [name]` and `update [name]` use the registry. Omit the name to check all entries. Each update requires confirmation unless you pass `--yes`. A failed check is reported separately and other packages can still update. System packages use their registered manager for version checks and individual updates. Homebrew and PDTM use their own version checks. PDTM may run a registered executable to determine its version. Python updates use pip in the existing environment and refresh command links. External manager changes cannot be rolled back if a later registry or link operation fails.
 
 Local updates copy the original file again if its SHA-256 changes. A modified destination blocks the update. Local installation now asks for confirmation too. Use `--yes` for unattended installs.
 
@@ -93,6 +121,8 @@ Automatic installation shows commands for matching sources. If a catalog fails, 
 toolbox remove jq --dry-run
 toolbox remove jq
 ```
+
+For system packages installed outside toolbox, specify the manager explicitly, for example `toolbox remove --apt jq --dry-run`. Registered packages use their saved manager.
 
 Toolbox checks its registry, installed Homebrew packages, and the PDTM directory. It can also look up a Python project by a command it provides. If several installations match, select one or narrow the search with `--formula`, `--cask`, `--brew`, `--pip`, `--pdtm`, or `--local`.
 
@@ -133,7 +163,7 @@ Homebrew and PDTM keep their own installation directories.
 
 ## Development
 
-The CLI uses Go's standard library and links to SQLite through cgo. Run these checks from the repository root.
+Building from source requires Go 1.23+, a C compiler and SQLite development headers for cgo. On macOS, run `xcode-select --install`. On Debian or Ubuntu, install `build-essential` and `libsqlite3-dev` alongside Go. Run these checks from the repository root.
 
 ```sh
 go vet ./...
@@ -142,4 +172,9 @@ go build -o dist/toolbox .
 ./dist/toolbox --help
 ```
 
-[GitHub Actions](../../actions/workflows/build.yml) builds and tests native binaries for macOS and Linux on arm64 and amd64. Download the matching artifact from a successful run and extract the enclosed tarball to preserve executable permissions.
+### Manual builds and releases
+
+Open [Actions → Build toolbox](../../actions/workflows/build.yml), click **Run workflow**, and select a branch. Pushes, tags, and pull requests do not start builds.
+
+- Leave **Release version** blank to test and build all four platforms. Download the archives from the workflow run.
+- Enter a version such as `v1.0.0` to also publish the archives, `SHA256SUMS`, and `install.sh` to GitHub Releases after all checks pass. The workflow creates the tag on the selected commit if needed.
