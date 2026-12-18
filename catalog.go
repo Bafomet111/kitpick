@@ -19,7 +19,7 @@ import (
 func binary(name string) string {
 	paths := []string{name}
 	if name == "brew" {
-		paths = append(paths, "/opt/homebrew/bin/brew", "/usr/local/bin/brew")
+		paths = append(paths, "/opt/homebrew/bin/brew", "/usr/local/bin/brew", "/home/linuxbrew/.linuxbrew/bin/brew")
 	} else {
 		paths = append(paths, join(os.Getenv("HOME"), "go/bin/pdtm"))
 	}
@@ -236,6 +236,19 @@ func (c *cli) lookup(kind string) ([]result, error) {
 	q := c.item
 	var rows []result
 	switch kind {
+	case "apt", "dnf", "pacman":
+		names, e := systemNames(kind, q, false)
+		if e != nil {
+			return nil, e
+		}
+		installed, e := installedSystem(kind)
+		if e != nil {
+			return nil, e
+		}
+		for _, n := range names {
+			rows = append(rows, result{n, kind, "toolbox install --" + kind, "", installed[n] != ""})
+		}
+		return rows, nil
 	case "pip":
 		if !pyName.MatchString(q) {
 			if c.source == "pip" {
@@ -302,6 +315,11 @@ func (c *cli) search() error {
 		kinds = kinds[:2]
 	} else if c.source != "" {
 		kinds = []string{c.source}
+	} else {
+		if binary("brew") == "" {
+			kinds = kinds[2:]
+		}
+		kinds = append(kinds, systemSources()...)
 	}
 	// Fetch independently, then render in stable source order.
 	rows := make([][]result, len(kinds))
@@ -315,7 +333,7 @@ func (c *cli) search() error {
 	failed := false
 	for i, e := range errs {
 		if e != nil {
-			if _, ok := e.(usageError); ok && len(kinds) == 1 {
+			if c.source != "" && len(kinds) == 1 {
 				return e
 			}
 			failed = true
