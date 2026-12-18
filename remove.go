@@ -61,8 +61,12 @@ func (c *cli) targets() ([]target, error) {
 		return nil, e
 	}
 	known := false
+	registered := ""
 	for _, r := range pkgs {
 		name, k := r[0], r[1]
+		if systemKind(k) && name == q {
+			registered = k
+		}
 		if k == "pdtm" && name == q {
 			known = true
 		}
@@ -86,6 +90,21 @@ func (c *cli) targets() ([]target, error) {
 		}
 		found = append(found, target{"pip", name, name, detail, "", true})
 	}
+	if systemKind(s) || s == "" && registered != "" {
+		k := first(s, registered)
+		if !localName.MatchString(q) {
+			return nil, usageError("Недопустимое имя пакета")
+		}
+		pkgs, err := installedSystem(k)
+		if err != nil {
+			return nil, err
+		}
+		if pkgs[q] != "" {
+			found = append(found, target{k, q, q, pkgs[q], "", registered == k})
+		} else if registered == k {
+			found = append(found, target{k, q, "", "пакет отсутствует · только снятие с учёта", "", true})
+		}
+	}
 	if (s == "" || s == "pdtm") && (binary("pdtm") != "" || known || s == "pdtm") {
 		dir, names, e := pdtmFiles()
 		if e != nil {
@@ -99,7 +118,7 @@ func (c *cli) targets() ([]target, error) {
 	if s != "" && s != "formula" && s != "cask" && s != "brew" {
 		return found, nil
 	}
-	if binary("brew") == "" && s == "" && !slices.ContainsFunc(pkgs, func(r []string) bool { return r[1] != "pip" && r[1] != "pdtm" }) {
+	if binary("brew") == "" && s == "" && !slices.ContainsFunc(pkgs, func(r []string) bool { return r[1] == "formula" || r[1] == "cask" || r[1] == "auto" }) {
 		return found, nil
 	}
 	external, e := installedBrew(q, s)
@@ -163,6 +182,11 @@ func (c *cli) remove() error {
 	}
 	var args []string
 	switch p.kind {
+	case "apt", "dnf", "pacman":
+		if p.ref != "" {
+			args = c.systemCommand(p.kind, "remove", p.name)
+			fmt.Println("Команда ·", strings.Join(args, " "))
+		}
 	case "local":
 		path := join(c.bin, p.name)
 		state := status(path, p.hash)
@@ -249,6 +273,16 @@ func (c *cli) remove() error {
 		return c.stage(paths, func() error {
 			return c.db.record("pip remove", p.name, []string{"DELETE FROM scripts WHERE project=?", p.name}, []string{"DELETE FROM packages WHERE name=?", p.name})
 		})
+	}
+	if systemKind(p.kind) {
+		action := " unregister"
+		if p.ref != "" {
+			if e = runSystem(args, p.kind, p.name, true, ""); e != nil {
+				return e
+			}
+			action = " remove"
+		}
+		return c.db.record(p.kind+action, p.name, []string{"DELETE FROM packages WHERE name=? AND kind=?", p.name, p.kind})
 	}
 	if p.kind == "pdtm" && p.ref == "" {
 		return c.db.record("pdtm unregister", p.name, []string{"DELETE FROM packages WHERE name=? AND kind='pdtm'", p.name})

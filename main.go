@@ -18,10 +18,10 @@ import (
 const help = `toolbox · управление программами
 
   install ИМЯ|ПУТЬ [--name ИМЯ] [--owner ВЛАДЕЛЕЦ]  Установить пакет или скопировать файл
-  search ЗАПРОС [--brew|--pip|--pdtm]              Найти пакет (PyPI по точному имени)
+  search ЗАПРОС [ИСТОЧНИК]                         Найти пакет (PyPI по точному имени)
   info ИМЯ                                         Сведения о пакете
   remove ИМЯ [--local]                             Найти источник и подтвердить удаление
-  list [ФИЛЬТР] [--brew|--pdtm]                    Показать установленные программы
+  list [ФИЛЬТР] [ИСТОЧНИК]                         Показать установленные программы
   doctor                                           Проверить реестр, PATH и установки
   outdated [ИМЯ]                                   Показать доступные обновления
   update [ИМЯ] [--dry-run] [--yes]                 Обновить одну или все зарегистрированные программы
@@ -29,8 +29,9 @@ const help = `toolbox · управление программами
   history                                          История операций
   pdtm                                             Версия и каталог PDTM
 
-Для install, info и remove выберите один источник или оставьте автоматический поиск
-  --brew  --formula  --cask  --pip  --pdtm
+Для search, install, info, remove и list доступны --brew, --pdtm, --apt, --dnf и --pacman.
+Для search, install, info и remove также доступен --pip. Для install, info и remove — --formula и --cask.
+Для удаления системного пакета вне реестра явно укажите менеджер.
 Для install, update и remove доступны --dry-run (план) и --yes (подтверждение).
 `
 
@@ -59,6 +60,9 @@ func parse(args []string) (options, error) {
 			return o, usageError("Неизвестная команда inatall. Возможно, вы имели в виду install.")
 		}
 		return o, usageError(help)
+	}
+	if allowed != "" {
+		allowed += " " + strings.Join(systemKinds, " ")
 	}
 	var items []string
 	for i := 1; i < len(args); i++ {
@@ -121,7 +125,7 @@ func parse(args []string) (options, error) {
 			return o, usageError("Пустое имя")
 		}
 	}
-	if o.name != "" && o.source != "" || o.owner != "" && (o.source == "pip" || o.source == "pdtm") {
+	if o.name != "" && o.source != "" || o.owner != "" && (o.source == "pip" || o.source == "pdtm" || systemKind(o.source)) {
 		return o, usageError("Несовместимые параметры")
 	}
 	return o, nil
@@ -274,6 +278,12 @@ func (c *cli) run() error {
 	case "pdtm":
 		return c.pdtmInfo()
 	case "info", "list":
+		if systemKind(c.source) {
+			if c.cmd == "list" {
+				return systemList(c.source, c.item)
+			}
+			return systemInfo(c.source, c.item)
+		}
 		if c.source == "pdtm" {
 			return c.pdtmInfo()
 		}
