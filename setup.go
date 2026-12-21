@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-var noSetupManager = errors.New("Нужен системный менеджер или Homebrew · toolbox setup --brew")
+var noSetupManager = errors.New("Нужен системный менеджер или Homebrew · kitpick setup --brew")
 
 const brewInstaller = "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"
 const pdtmModule = "github.com/projectdiscovery/pdtm/cmd/pdtm@latest"
@@ -56,7 +56,7 @@ for module in ("pip","venv","ensurepip"):
 func reportPython() {
 	path := pythonPath()
 	if missing := pythonMissing(path); len(missing) > 0 {
-		fmt.Println("Python · отсутствует", strings.Join(missing, ", "), "→ toolbox setup --pip")
+		fmt.Println("Python · отсутствует", strings.Join(missing, ", "), "→ kitpick setup --pip")
 	} else {
 		fmt.Println("Python + pip + venv ·", path)
 	}
@@ -79,7 +79,7 @@ func (c *cli) requireComponent(k string) error {
 	} else if ready(k) {
 		return nil
 	}
-	hint := usageError("Не настроен " + k + " · toolbox setup --" + k)
+	hint := usageError("Не настроен " + k + " · kitpick setup --" + k)
 	if !c.interactive || c.dry || c.yes {
 		return hint
 	}
@@ -107,7 +107,7 @@ func (c *cli) prerequisite(tool string) ([]string, error) {
 	}
 	brew := binary("brew")
 	if brew == "" && c.dry {
-		fmt.Println("Потребуется Homebrew · toolbox setup --brew")
+		fmt.Println("Потребуется Homebrew · kitpick setup --brew")
 		brew = "brew"
 	}
 	if brew == "" && (c.source == "pip" || c.source == "pdtm") {
@@ -123,7 +123,7 @@ func (c *cli) prerequisite(tool string) ([]string, error) {
 }
 
 func installBrew(yes bool) error {
-	dir, e := os.MkdirTemp("", "toolbox-brew-")
+	dir, e := os.MkdirTemp("", "kitpick-brew-")
 	if e != nil {
 		return e
 	}
@@ -204,14 +204,14 @@ func (c *cli) setupOne(k string) error {
 		return e
 	}
 	if !ready(k) {
-		return usageError("Проверка " + k + " не прошла · проверьте PATH и выполните toolbox doctor")
+		return usageError("Проверка " + k + " не прошла · проверьте PATH и выполните kitpick doctor")
 	}
 	fmt.Println("Настроено ·", k)
 	return nil
 }
 
 func (c *cli) setupComponents() error {
-	fmt.Printf("toolbox · %s/%s · SQLite доступна\n", runtime.GOOS, runtime.GOARCH)
+	fmt.Printf("kitpick · %s/%s · SQLite доступна\n", runtime.GOOS, runtime.GOARCH)
 	for _, k := range systemSources() {
 		fmt.Println(k, "·", systemPath(k))
 	}
@@ -220,7 +220,7 @@ func (c *cli) setupComponents() error {
 	}
 	reportPython()
 	if c.source == "" && !c.interactive && !c.yes && !c.dry {
-		fmt.Println("Для установки выберите toolbox setup --brew, --pip или --pdtm")
+		fmt.Println("Для установки выберите kitpick setup --brew, --pip или --pdtm")
 		return nil
 	}
 	var failures []error

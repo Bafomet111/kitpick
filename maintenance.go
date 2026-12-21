@@ -153,13 +153,7 @@ func (c *cli) updates() error {
 		return e
 	}
 	var failures []error
-	var brewOnce sync.Once
-	var brewRaw string
-	var brewErr error
-	brewOutdated := func() (string, error) {
-		brewOnce.Do(func() { brewRaw, brewErr = brew("outdated", "--json=v2") })
-		return brewRaw, brewErr
-	}
+	brewOutdated := cachedBrewOutdated()
 	count := 0
 	for _, p := range items {
 		description, err := c.available(p, brewOutdated)
@@ -218,7 +212,7 @@ func (c *cli) available(p entry, brewOutdated func() (string, error)) (string, e
 		if !executable(join(dir, p.name)) {
 			return "", errors.New("нет файла PDTM")
 		}
-		home, e := os.MkdirTemp("", "toolbox-")
+		home, e := os.MkdirTemp("", "kitpick-")
 		if e != nil {
 			return "", e
 		}
@@ -429,4 +423,8 @@ func (c *cli) refreshPython(name string) error {
 		}
 		return c.db.record("pip update", name, changes...)
 	})
+}
+
+func cachedBrewOutdated() func() (string, error) {
+	return sync.OnceValues(func() (string, error) { return brew("outdated", "--json=v2") })
 }

@@ -231,7 +231,7 @@ func (c *cli) selectPackage(name string, saved choice) (choice, error) {
 	}
 	var labels []string
 	for _, v := range choices {
-		labels = append(labels, details(v.kind, v.ref, v.origin)+"\n   → toolbox install --"+v.kind+" "+v.ref)
+		labels = append(labels, details(v.kind, v.ref, v.origin)+"\n   → kitpick install --"+v.kind+" "+v.ref)
 	}
 	if len(labels) > 0 && (automatic || len(labels) > 1) {
 		fmt.Println("Источники установки")

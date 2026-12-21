@@ -20,7 +20,7 @@ func (t target) label() string {
 	}
 	scope := "внешняя установка"
 	if t.registered {
-		scope = "реестр toolbox"
+		scope = "реестр kitpick"
 	}
 	return details(t.name+" ["+k+"]", scope, t.detail)
 }

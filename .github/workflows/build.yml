@@ -1,9 +1,9 @@
-name: Build toolbox
+name: Build kitpick
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. v1.0.0). Leave blank to build only."
+        description: "Release version (e.g. v1.1.0). Leave blank to build only."
         type: string
         required: false
 permissions:
@@ -47,21 +47,25 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - name: Build and verify
+        env:
+          VERSION: ${{ inputs.version || 'dev' }}
         run: |
           test "$(go env GOOS)-$(go env GOARCH)" = "${{ matrix.platform }}"
-          go build -trimpath -ldflags="-s -w" -o toolbox .
-          ./toolbox --help
-          tar -czf toolbox-${{ matrix.platform }}.tar.gz toolbox
+          built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          go build -trimpath -ldflags="-s -w -X main.buildVersion=$VERSION -X main.buildDate=$built" -o kitpick .
+          test "$(./kitpick --version)" = "kitpick $VERSION ${{ matrix.platform }} $built"
+          ./kitpick --help
+          COPYFILE_DISABLE=1 tar -czf kitpick-${{ matrix.platform }}.tar.gz kitpick
       - name: Test installation
         run: |
-          shasum -a 256 toolbox-*.tar.gz > SHA256SUMS
+          shasum -a 256 kitpick-*.tar.gz > SHA256SUMS
           sed "s|^base=.*|base=file://$PWD|" install.sh > "$RUNNER_TEMP/install.sh"
           HOME="$RUNNER_TEMP/test-home" sh "$RUNNER_TEMP/install.sh"
-          cmp toolbox "$RUNNER_TEMP/test-home/.local/bin/toolbox"
+          cmp kitpick "$RUNNER_TEMP/test-home/.local/bin/kitpick"
       - uses: actions/upload-artifact@v4
         with:
-          name: toolbox-${{ matrix.platform }}
-          path: toolbox-${{ matrix.platform }}.tar.gz
+          name: kitpick-${{ matrix.platform }}
+          path: kitpick-${{ matrix.platform }}.tar.gz
 
   release:
     if: inputs.version != ''
@@ -76,7 +80,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
-          pattern: toolbox-*
+          pattern: kitpick-*
           merge-multiple: true
           path: release
       - name: Publish GitHub release
@@ -91,6 +95,6 @@ jobs:
               exit 1
             }
           fi
-          sha256sum toolbox-{linux,darwin}-{amd64,arm64}.tar.gz > SHA256SUMS
+          sha256sum kitpick-{linux,darwin}-{amd64,arm64}.tar.gz > SHA256SUMS
           gh release create "$VERSION" --target "$GITHUB_SHA" --generate-notes \
-            ../install.sh SHA256SUMS toolbox-*.tar.gz
+            ../install.sh SHA256SUMS kitpick-*.tar.gz
