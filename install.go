@@ -204,7 +204,7 @@ func (c *cli) installOrInfo() error {
 		return c.local(name, row)
 	}
 	if c.cmd == "install" && c.source == "" && saved.kind != "" {
-		fmt.Printf("Сохранённый источник · %s · %s\nВсе источники → toolbox search %s\nОбновление → toolbox update %s\n", saved.kind, first(saved.ref, name), name, name)
+		fmt.Printf("Сохранённый источник · %s · %s\nВсе источники → kitpick search %s\nОбновление → kitpick update %s\n", saved.kind, first(saved.ref, name), name, name)
 	}
 	kind := c.source
 	if kind == "" || kind == "brew" {

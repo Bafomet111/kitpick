@@ -11,11 +11,11 @@ import (
 func TestLocalUpdate(t *testing.T) {
 	home := setup(t)
 	src := join(home, "demo")
-	dst := join(home, ".toolbox/bin/demo")
+	dst := join(home, ".kitpick/bin/demo")
 	write(t, src, "1")
 	call(t, "install", src, "--dry-run")
 	call(t, "update", "--dry-run")
-	if exists(join(home, ".toolbox")) {
+	if exists(join(home, ".kitpick")) {
 		t.Fatal("preview created state")
 	}
 	call(t, "install", src, "--yes")
@@ -79,11 +79,11 @@ func TestInstallChoices(t *testing.T) {
 		}
 		b, e := io.ReadAll(r)
 		check(t, e)
-		if !strings.Contains(string(b), "toolbox install --pip jq") {
+		if !strings.Contains(string(b), "kitpick install --pip jq") {
 			t.Fatal(string(b))
 		}
 		if !broken {
-			line := "toolbox install --formula homebrew/core/jq"
+			line := "kitpick install --formula homebrew/core/jq"
 			if !strings.Contains(string(b), line) {
 				t.Fatal(string(b))
 			}
@@ -112,7 +112,7 @@ case "$1" in
 -u) echo "$@" >> "$HOME/log";;
 esac
 `)
-	env := join(home, ".toolbox/venvs/demo")
+	env := join(home, ".kitpick/venvs/demo")
 	check(t, os.MkdirAll(join(env, "bin"), 0700))
 	write(t, join(env, "pyvenv.cfg"), "")
 	write(t, join(env, "bin/demo"), "")
@@ -136,7 +136,7 @@ esac
 			t.Fatal(log)
 		}
 	}
-	if !exists(join(home, ".toolbox/bin/demo")) {
+	if !exists(join(home, ".kitpick/bin/demo")) {
 		t.Fatal("missing script")
 	}
 	rows, e := db.query("SELECT action FROM events")

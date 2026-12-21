@@ -65,7 +65,7 @@ func reject(t *testing.T, args ...string) {
 func registry(t *testing.T, home string) *database {
 	t.Helper()
 	call(t, "list")
-	db, e := openDB(join(home, ".toolbox/state.db"))
+	db, e := openDB(join(home, ".kitpick/state.db"))
 	check(t, e)
 	t.Cleanup(db.close)
 	return db
@@ -74,7 +74,7 @@ func registry(t *testing.T, home string) *database {
 func TestLocalProtection(t *testing.T) {
 	home := setup(t)
 	src := join(home, "demo")
-	dst := join(home, ".toolbox/bin/demo")
+	dst := join(home, ".kitpick/bin/demo")
 	write(t, src, "original")
 	reject(t, "install", src, "--name", "../demo")
 	reject(t, "install", src)
@@ -99,8 +99,8 @@ func TestLocalProtection(t *testing.T) {
 func TestLegacyPipRollback(t *testing.T) {
 	home := setup(t)
 	db := registry(t, home)
-	env := join(home, ".toolbox/venvs/My_Pkg")
-	link := join(home, ".toolbox/bin/demo")
+	env := join(home, ".kitpick/venvs/My_Pkg")
+	link := join(home, ".kitpick/bin/demo")
 	check(t, os.MkdirAll(env, 0700))
 	check(t, os.Symlink(join(env, "bin/demo"), link))
 	check(t, db.exec("INSERT INTO packages VALUES('My_Pkg','pip')"))
@@ -151,7 +151,7 @@ func TestRemovalConsent(t *testing.T) {
 	t.Setenv("CATALOG", `{"formulae":[{"name":"node","installed":[{"version":"22"}]}],"casks":[]}`)
 	reject(t, "remove", "npm")
 	call(t, "remove", "npm", "--dry-run")
-	c := cli{options: options{cmd: "remove", item: "npm"}, root: join(home, ".toolbox"), interactive: true}
+	c := cli{options: options{cmd: "remove", item: "npm"}, root: join(home, ".kitpick"), interactive: true}
 	c.bin = join(c.root, "bin")
 	for _, answer := range []string{"\n", "нет\n", "да\n"} {
 		c.input = bufio.NewReader(strings.NewReader(answer))
@@ -207,7 +207,7 @@ esac
 func TestLocksAndPaths(t *testing.T) {
 	home := setup(t)
 	registry(t, home)
-	c := cli{root: join(home, ".toolbox")}
+	c := cli{root: join(home, ".kitpick")}
 	lock, e := c.lock("My_Pkg")
 	check(t, e)
 	defer lock.Close()

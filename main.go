@@ -15,8 +15,14 @@ import (
 	"syscall"
 )
 
-const help = `toolbox · управление программами
+const help = `kitpick · управление программами
 
+  tui                                              Интерактивное меню с установленными пакетами
+  tui search [ЗАПРОС]                              Открыть поиск в меню
+  tui updates                                      Открыть доступные обновления
+  tui history                                      Открыть историю операций
+  version, --version                               Версия, платформа и дата сборки
+  self-update [--dry-run] [--yes]                  Обновить сам kitpick из GitHub Releases
   setup [--brew|--pip|--pdtm|--full]               Проверить и установить компоненты
   install ИМЯ|ПУТЬ [--name ИМЯ] [--owner ВЛАДЕЛЕЦ]  Установить пакет или скопировать файл
   search ЗАПРОС [ИСТОЧНИК]                         Найти пакет (PyPI по точному имени)
@@ -33,7 +39,7 @@ const help = `toolbox · управление программами
 Для search, install, info, remove и list доступны --brew, --pdtm, --apt, --dnf и --pacman.
 Для search, install, info и remove также доступен --pip. Для install, info и remove — --formula и --cask.
 Для удаления системного пакета вне реестра явно укажите менеджер.
-Для setup, install, update и remove доступны --dry-run (план) и --yes (подтверждение).
+Для setup, install, update, self-update и remove доступны --dry-run (план) и --yes (подтверждение).
 `
 
 type usageError string
@@ -41,6 +47,7 @@ type usageError string
 func (e usageError) Error() string { return string(e) }
 
 type options struct {
+	tab                            panel
 	cmd, item, source, name, owner string
 	yes, dry                       bool
 }
@@ -48,14 +55,17 @@ type options struct {
 func parse(args []string) (options, error) {
 	var o options
 	if len(args) == 0 {
-		return o, usageError(help)
+		return options{cmd: "help"}, nil
 	}
 	o.cmd = args[0]
 	if o.cmd == "--help" || o.cmd == "-h" {
 		o.cmd = "help"
 		return o, nil
 	}
-	allowed, ok := map[string]string{"setup": "brew pip pdtm full", "list": "brew pdtm", "search": "brew pip pdtm", "info": "brew formula cask pip pdtm", "install": "brew formula cask pip pdtm", "remove": "brew formula cask pip pdtm local", "pdtm": "", "history": "", "discover": "", "doctor": "", "update": "", "outdated": ""}[o.cmd]
+	if o.cmd == "--version" {
+		o.cmd = "version"
+	}
+	allowed, ok := map[string]string{"tui": "", "version": "", "self-update": "", "setup": "brew pip pdtm full", "list": "brew pdtm", "search": "brew pip pdtm", "info": "brew formula cask pip pdtm", "install": "brew formula cask pip pdtm", "remove": "brew formula cask pip pdtm local", "pdtm": "", "history": "", "discover": "", "doctor": "", "update": "", "outdated": ""}[o.cmd]
 	if !ok {
 		if o.cmd == "inatall" {
 			return o, usageError("Неизвестная команда inatall. Возможно, вы имели в виду install.")
@@ -99,7 +109,7 @@ func parse(args []string) (options, error) {
 			}
 			continue
 		}
-		if !eq && (o.cmd == "setup" || o.cmd == "install" || o.cmd == "remove" || o.cmd == "update") {
+		if !eq && (o.cmd == "setup" || o.cmd == "install" || o.cmd == "remove" || o.cmd == "update" || o.cmd == "self-update") {
 			if a == "--yes" {
 				o.yes = true
 				continue
@@ -115,6 +125,28 @@ func parse(args []string) (options, error) {
 			continue
 		}
 		return o, usageError("Недопустимый параметр " + a)
+	}
+	if o.cmd == "tui" && len(items) > 0 {
+		switch items[0] {
+		case "search":
+			o.tab = searchPanel
+		case "updates":
+			o.tab = updatesPanel
+		case "history":
+			o.tab = historyPanel
+		default:
+			return o, usageError("Доступные вкладки kitpick tui: search, updates, history")
+		}
+		if len(items) > 1 {
+			if o.tab != searchPanel || len(items) != 2 {
+				return o, usageError("Только tui search принимает один поисковый запрос")
+			}
+			o.item = strings.TrimSpace(items[1])
+			if o.item == "" || strings.HasPrefix(o.item, "-") {
+				return o, usageError("Укажите поисковый запрос")
+			}
+		}
+		return o, nil
 	}
 	optional := o.cmd == "list" || o.cmd == "update" || o.cmd == "outdated"
 	if o.cmd == "setup" {
@@ -253,6 +285,10 @@ func (c *cli) lock(name string) (*os.File, error) {
 
 func (c *cli) run() error {
 	switch c.cmd {
+	case "tui":
+		return c.tui()
+	case "self-update":
+		return c.selfUpdate()
 	case "setup":
 		return c.setupComponents()
 	case "help":
@@ -355,11 +391,15 @@ func run(args []string) error {
 	if e != nil {
 		return e
 	}
+	if o.cmd == "version" {
+		fmt.Println(versionLine(buildVersion), buildDate)
+		return nil
+	}
 	home, e := os.UserHomeDir()
 	if e != nil {
 		return e
 	}
-	root := join(home, ".toolbox")
+	root := join(home, ".kitpick")
 	c := cli{options: o, root: root, bin: join(root, "bin"), input: bufio.NewReader(os.Stdin), interactive: terminal(os.Stdin)}
 	return c.run()
 }
