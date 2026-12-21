@@ -33,7 +33,7 @@ echo '#!/bin/sh' > "$GOBIN/pdtm"
 	if c.requireComponent("pip") == nil {
 		t.Fatal("continued after decline")
 	}
-	if exists(join(home, "changes")) || exists(join(home, ".toolbox")) {
+	if exists(join(home, "changes")) || exists(join(home, ".kitpick")) {
 		t.Fatal("preview or decline wrote state")
 	}
 	call(t, "setup", "--full", "--yes")
@@ -50,7 +50,7 @@ func TestSetupFailure(t *testing.T) {
 	home := setup(t)
 	write(t, join(home, "python3"), "#!/bin/sh\necho venv\n")
 	reject(t, "setup", "--pip", "--yes")
-	if _, e := os.Stat(join(home, ".toolbox")); !os.IsNotExist(e) {
+	if _, e := os.Stat(join(home, ".kitpick")); !os.IsNotExist(e) {
 		t.Fatal("setup created registry")
 	}
 }

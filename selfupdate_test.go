@@ -51,7 +51,7 @@ func TestSelfUpdate(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			path := join(dir, "toolbox")
+			path := join(dir, "kitpick")
 			if err := os.WriteFile(path, []byte("original"), 0755); err != nil {
 				t.Fatal(err)
 			}
@@ -60,9 +60,9 @@ func TestSelfUpdate(t *testing.T) {
 				version = "v0.0.1"
 			}
 			script := "#!/bin/sh\ntest \"$1\" = --version || exit 1\necho '" + versionLine(version) + " today'\n"
-			entry := "toolbox"
+			entry := "kitpick"
 			if tc.name == "unsafe-path" {
-				entry = "../toolbox"
+				entry = "../kitpick"
 			}
 			var data bytes.Buffer
 			gz := gzip.NewWriter(&data)
@@ -82,7 +82,7 @@ func TestSelfUpdate(t *testing.T) {
 			if tc.name == "truncated" {
 				data.Truncate(data.Len() - 4)
 			}
-			name := "toolbox-" + platform + ".tar.gz"
+			name := "kitpick-" + platform + ".tar.gz"
 			base := "https://github.com/" + repo + "/releases/download/" + tag + "/"
 			sums := fmt.Sprintf("%x  %s\n", sha256.Sum256(data.Bytes()), name)
 			if tc.name == "checksum" {

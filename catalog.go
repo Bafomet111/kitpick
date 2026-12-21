@@ -170,7 +170,7 @@ func (c *cli) pdtmInfo() error {
 
 func pdtmCatalog() ([]string, error) {
 	// PDTM may edit shell profiles and probe existing executables during catalog lookup.
-	home, e := os.MkdirTemp("", "toolbox-")
+	home, e := os.MkdirTemp("", "kitpick-")
 	if e != nil {
 		return nil, e
 	}
@@ -246,7 +246,7 @@ func (c *cli) lookup(kind string) ([]result, error) {
 			return nil, e
 		}
 		for _, n := range names {
-			rows = append(rows, result{n, kind, "toolbox install --" + kind, "", installed[n] != ""})
+			rows = append(rows, result{n, kind, "kitpick install --" + kind, "", installed[n] != ""})
 		}
 		return rows, nil
 	case "pip":
@@ -268,7 +268,7 @@ func (c *cli) lookup(kind string) ([]result, error) {
 				installed = true
 			}
 		}
-		return []result{{q, "pip " + v, "toolbox install --pip", s, installed}}, nil
+		return []result{{q, "pip " + v, "kitpick install --pip", s, installed}}, nil
 	case "pdtm":
 		if binary("pdtm") == "" && c.source == "" {
 			return nil, nil
@@ -298,7 +298,7 @@ func (c *cli) lookup(kind string) ([]result, error) {
 		for _, name := range strings.Fields(raw) {
 			if valid.MatchString(name) && !seen[name] {
 				seen[name] = true
-				rows = append(rows, result{name, "brew/" + kind, "toolbox install --" + kind, "", slices.Contains(installed, name)})
+				rows = append(rows, result{name, "brew/" + kind, "kitpick install --" + kind, "", slices.Contains(installed, name)})
 			}
 		}
 		return rows, e
@@ -310,26 +310,7 @@ func (c *cli) search() error {
 	if c.item == "" || strings.HasPrefix(c.item, "-") {
 		return usageError("Укажите поисковый запрос")
 	}
-	kinds := []string{"formula", "cask", "pip", "pdtm"}
-	if c.source == "brew" {
-		kinds = kinds[:2]
-	} else if c.source != "" {
-		kinds = []string{c.source}
-	} else {
-		if binary("brew") == "" {
-			kinds = kinds[2:]
-		}
-		kinds = append(kinds, systemSources()...)
-	}
-	// Fetch independently, then render in stable source order.
-	rows := make([][]result, len(kinds))
-	errs := make([]error, len(kinds))
-	var wg sync.WaitGroup
-	for i, k := range kinds {
-		wg.Add(1)
-		go func() { defer wg.Done(); rows[i], errs[i] = c.lookup(k) }()
-	}
-	wg.Wait()
+	kinds, rows, errs := c.searchSources()
 	failed := false
 	for i, e := range errs {
 		if e != nil {
@@ -375,4 +356,28 @@ func (c *cli) search() error {
 		}
 	}
 	return nil
+}
+
+func (c *cli) searchSources() ([]string, [][]result, []error) {
+	kinds := []string{"formula", "cask", "pip", "pdtm"}
+	if c.source == "brew" {
+		kinds = kinds[:2]
+	} else if c.source != "" {
+		kinds = []string{c.source}
+	} else {
+		if binary("brew") == "" {
+			kinds = kinds[2:]
+		}
+		kinds = append(kinds, systemSources()...)
+	}
+	// Fetch independently, then render in stable source order.
+	rows := make([][]result, len(kinds))
+	errs := make([]error, len(kinds))
+	var wg sync.WaitGroup
+	for i, k := range kinds {
+		wg.Add(1)
+		go func() { defer wg.Done(); rows[i], errs[i] = c.lookup(k) }()
+	}
+	wg.Wait()
+	return kinds, rows, errs
 }

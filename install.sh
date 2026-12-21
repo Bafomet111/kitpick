@@ -8,7 +8,7 @@ case "$mode" in
 esac
 if [ "$#" -gt 1 ]; then echo "Choose one installation mode" >&2; exit 2; fi
 
-base=https://github.com/Bafomet111/toolbox/releases/latest/download
+base=https://github.com/Bafomet111/kitpick/releases/latest/download
 case $(uname -s) in
     Darwin) os=darwin ;;
     Linux) os=linux ;;
@@ -20,10 +20,10 @@ case $(uname -m) in
     *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
 esac
 
-archive=toolbox-$os-$arch.tar.gz
+archive=kitpick-$os-$arch.tar.gz
 bin=$HOME/.local/bin
 first_install=yes
-if [ -e "$bin/toolbox" ]; then first_install=no; fi
+if [ -e "$bin/kitpick" ]; then first_install=no; fi
 tty_available=no
 if [ -t 1 ] && ( : </dev/tty ) 2>/dev/null; then tty_available=yes; fi
 
@@ -56,7 +56,7 @@ if ! command -v sha256sum >/dev/null && ! command -v shasum >/dev/null; then
     require_package coreutils coreutils coreutils
 fi
 mkdir -p "$bin"
-tmp=$(mktemp -d "$bin/.toolbox.XXXXXXXX")
+tmp=$(mktemp -d "$bin/.kitpick.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 curl -fsSL "$base/$archive" -o "$archive"
@@ -68,33 +68,33 @@ else
     shasum -a 256 -c checksum
 fi
 
-tar -xzf "$archive" toolbox
-if ! ./toolbox --help >/dev/null 2>startup.log; then
+tar -xzf "$archive" kitpick
+if ! ./kitpick --help >/dev/null 2>startup.log; then
     cat startup.log >&2
     if [ "$os" = linux ] && grep -q 'libsqlite3\.so' startup.log; then
         require_package libsqlite3-0 sqlite-libs sqlite
-        ./toolbox --help >/dev/null
+        ./kitpick --help >/dev/null
     else
         exit 1
     fi
 fi
-if [ -d "$bin/toolbox" ]; then
-    echo "$bin/toolbox is a directory" >&2
+if [ -d "$bin/kitpick" ]; then
+    echo "$bin/kitpick is a directory" >&2
     exit 1
 fi
-mv -f toolbox "$bin/toolbox"
-echo "Installed $bin/toolbox"
+mv -f kitpick "$bin/kitpick"
+echo "Installed $bin/kitpick"
 case ":$PATH:" in
     *":$bin:"*) ;;
     *) echo 'Add export PATH="$HOME/.local/bin:$PATH" to your shell profile.' ;;
 esac
 cd "$HOME"
 if [ "$mode" = --full ]; then
-    "$bin/toolbox" setup --full --yes </dev/null
+    "$bin/kitpick" setup --full --yes </dev/null
 elif [ "$mode" = auto ] && [ "$first_install" = yes ]; then
     if [ "$tty_available" = yes ]; then
-        "$bin/toolbox" setup </dev/tty
+        "$bin/kitpick" setup </dev/tty
     else
-        "$bin/toolbox" setup </dev/null
+        "$bin/kitpick" setup </dev/null
     fi
 fi

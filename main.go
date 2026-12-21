@@ -15,10 +15,14 @@ import (
 	"syscall"
 )
 
-const help = `toolbox · управление программами
+const help = `kitpick · управление программами
 
+  tui                                              Интерактивное меню с установленными пакетами
+  tui search [ЗАПРОС]                              Открыть поиск в меню
+  tui updates                                      Открыть доступные обновления
+  tui history                                      Открыть историю операций
   version, --version                               Версия, платформа и дата сборки
-  self-update [--dry-run] [--yes]                  Обновить сам toolbox из GitHub Releases
+  self-update [--dry-run] [--yes]                  Обновить сам kitpick из GitHub Releases
   setup [--brew|--pip|--pdtm|--full]               Проверить и установить компоненты
   install ИМЯ|ПУТЬ [--name ИМЯ] [--owner ВЛАДЕЛЕЦ]  Установить пакет или скопировать файл
   search ЗАПРОС [ИСТОЧНИК]                         Найти пакет (PyPI по точному имени)
@@ -43,6 +47,7 @@ type usageError string
 func (e usageError) Error() string { return string(e) }
 
 type options struct {
+	tab                            panel
 	cmd, item, source, name, owner string
 	yes, dry                       bool
 }
@@ -50,7 +55,7 @@ type options struct {
 func parse(args []string) (options, error) {
 	var o options
 	if len(args) == 0 {
-		return o, usageError(help)
+		return options{cmd: "help"}, nil
 	}
 	o.cmd = args[0]
 	if o.cmd == "--help" || o.cmd == "-h" {
@@ -60,7 +65,7 @@ func parse(args []string) (options, error) {
 	if o.cmd == "--version" {
 		o.cmd = "version"
 	}
-	allowed, ok := map[string]string{"version": "", "self-update": "", "setup": "brew pip pdtm full", "list": "brew pdtm", "search": "brew pip pdtm", "info": "brew formula cask pip pdtm", "install": "brew formula cask pip pdtm", "remove": "brew formula cask pip pdtm local", "pdtm": "", "history": "", "discover": "", "doctor": "", "update": "", "outdated": ""}[o.cmd]
+	allowed, ok := map[string]string{"tui": "", "version": "", "self-update": "", "setup": "brew pip pdtm full", "list": "brew pdtm", "search": "brew pip pdtm", "info": "brew formula cask pip pdtm", "install": "brew formula cask pip pdtm", "remove": "brew formula cask pip pdtm local", "pdtm": "", "history": "", "discover": "", "doctor": "", "update": "", "outdated": ""}[o.cmd]
 	if !ok {
 		if o.cmd == "inatall" {
 			return o, usageError("Неизвестная команда inatall. Возможно, вы имели в виду install.")
@@ -120,6 +125,28 @@ func parse(args []string) (options, error) {
 			continue
 		}
 		return o, usageError("Недопустимый параметр " + a)
+	}
+	if o.cmd == "tui" && len(items) > 0 {
+		switch items[0] {
+		case "search":
+			o.tab = searchPanel
+		case "updates":
+			o.tab = updatesPanel
+		case "history":
+			o.tab = historyPanel
+		default:
+			return o, usageError("Доступные вкладки kitpick tui: search, updates, history")
+		}
+		if len(items) > 1 {
+			if o.tab != searchPanel || len(items) != 2 {
+				return o, usageError("Только tui search принимает один поисковый запрос")
+			}
+			o.item = strings.TrimSpace(items[1])
+			if o.item == "" || strings.HasPrefix(o.item, "-") {
+				return o, usageError("Укажите поисковый запрос")
+			}
+		}
+		return o, nil
 	}
 	optional := o.cmd == "list" || o.cmd == "update" || o.cmd == "outdated"
 	if o.cmd == "setup" {
@@ -258,6 +285,8 @@ func (c *cli) lock(name string) (*os.File, error) {
 
 func (c *cli) run() error {
 	switch c.cmd {
+	case "tui":
+		return c.tui()
 	case "self-update":
 		return c.selfUpdate()
 	case "setup":
@@ -370,7 +399,7 @@ func run(args []string) error {
 	if e != nil {
 		return e
 	}
-	root := join(home, ".toolbox")
+	root := join(home, ".kitpick")
 	c := cli{options: o, root: root, bin: join(root, "bin"), input: bufio.NewReader(os.Stdin), interactive: terminal(os.Stdin)}
 	return c.run()
 }

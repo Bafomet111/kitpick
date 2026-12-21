@@ -20,7 +20,7 @@ import (
 )
 
 const platform = runtime.GOOS + "-" + runtime.GOARCH
-const repo = "Bafomet111/toolbox"
+const repo = "Bafomet111/kitpick"
 
 var (
 	buildVersion = "dev"
@@ -28,7 +28,7 @@ var (
 	releaseTag   = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 )
 
-func versionLine(tag string) string { return "toolbox " + tag + " " + platform }
+func versionLine(tag string) string { return "kitpick " + tag + " " + platform }
 
 // Compare validated tags without imposing a maximum component size.
 func newerRelease(tag, current string) bool {
@@ -47,7 +47,7 @@ func newerRelease(tag, current string) bool {
 
 func (c *cli) selfUpdate() error {
 	if buildVersion == "dev" {
-		return usageError("Самообновление доступно только для релизных сборок toolbox")
+		return usageError("Самообновление доступно только для релизных сборок kitpick")
 	}
 	path, err := os.Executable()
 	if err != nil {
@@ -96,23 +96,23 @@ func (c *cli) updateBinary(client *http.Client, path, current string) error {
 	}
 	tag := release.Tag
 	if !releaseTag.MatchString(tag) || !releaseTag.MatchString(current) {
-		return fmt.Errorf("Ожидается версия toolbox вида v1.2.3")
+		return fmt.Errorf("Ожидается версия kitpick вида v1.2.3")
 	}
 	if !newerRelease(tag, current) {
-		fmt.Printf("toolbox %s · обновлений нет\n", current)
+		fmt.Printf("kitpick %s · обновлений нет\n", current)
 		return nil
 	}
-	fmt.Printf("toolbox %s → %s · %s\n", current, tag, path)
+	fmt.Printf("kitpick %s → %s · %s\n", current, tag, path)
 	if c.dry {
 		return nil
 	}
-	ok, err := c.confirm("Обновить toolbox")
+	ok, err := c.confirm("Обновить kitpick")
 	if err != nil || !ok {
 		return err
 	}
 
 	base := "https://github.com/" + repo + "/releases/download/" + tag + "/"
-	name := "toolbox-" + platform + ".tar.gz"
+	name := "kitpick-" + platform + ".tar.gz"
 	sums, err := releaseFile(client, base+"SHA256SUMS", 64<<10)
 	if err != nil {
 		return err
@@ -126,23 +126,23 @@ func (c *cli) updateBinary(client *http.Client, path, current string) error {
 		return fmt.Errorf("Не удалось подтвердить SHA-256 для %s", name)
 	}
 
-	dir, err := os.MkdirTemp(filepath.Dir(path), ".toolbox-update-*")
+	dir, err := os.MkdirTemp(filepath.Dir(path), ".kitpick-update-*")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	candidate := join(dir, "toolbox")
-	if err = unpackToolbox(archive, candidate); err != nil {
+	candidate := join(dir, "kitpick")
+	if err = unpackKitpick(archive, candidate); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	output, err := exec.CommandContext(ctx, candidate, "--version").Output()
 	if err != nil {
-		return fmt.Errorf("Не удалось запустить новый toolbox: %w", err)
+		return fmt.Errorf("Не удалось запустить новый kitpick: %w", err)
 	}
 	if !strings.HasPrefix(string(output), versionLine(tag)+" ") {
-		return fmt.Errorf("Версия или платформа toolbox не совпадает с релизом")
+		return fmt.Errorf("Версия или платформа kitpick не совпадает с релизом")
 	}
 	if latest, err := os.Lstat(path); err != nil || !os.SameFile(original, latest) {
 		return fmt.Errorf("Файл %s изменился во время обновления", path)
@@ -150,11 +150,11 @@ func (c *cli) updateBinary(client *http.Client, path, current string) error {
 	if err = os.Rename(candidate, path); err != nil {
 		return err
 	}
-	fmt.Println("Установлен toolbox", tag)
+	fmt.Println("Установлен kitpick", tag)
 	return nil
 }
 
-func unpackToolbox(data []byte, path string) error {
+func unpackKitpick(data []byte, path string) error {
 	gz, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
 		return err
@@ -165,8 +165,8 @@ func unpackToolbox(data []byte, path string) error {
 	if err != nil {
 		return err
 	}
-	if header.Name != "toolbox" || header.Typeflag != tar.TypeReg || header.Size <= 0 || header.Size > 128<<20 {
-		return fmt.Errorf("Некорректный архив toolbox")
+	if header.Name != "kitpick" || header.Typeflag != tar.TypeReg || header.Size <= 0 || header.Size > 128<<20 {
+		return fmt.Errorf("Некорректный архив kitpick")
 	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0755)
 	if err != nil {
@@ -181,12 +181,12 @@ func unpackToolbox(data []byte, path string) error {
 		return closeErr
 	}
 	if _, err = tr.Next(); err != io.EOF {
-		return fmt.Errorf("Ожидается архив с одним файлом toolbox")
+		return fmt.Errorf("Ожидается архив с одним файлом kitpick")
 	}
 	// Read through the gzip trailer to validate its checksum, allowing tar padding.
 	n, err := io.Copy(io.Discard, io.LimitReader(gz, 1<<20))
 	if n == 1<<20 {
-		return fmt.Errorf("Лишние данные в архиве toolbox")
+		return fmt.Errorf("Лишние данные в архиве kitpick")
 	}
 	return err
 }

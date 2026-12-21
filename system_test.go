@@ -39,7 +39,7 @@ esac
 			}
 			call(t, "search", flag, "dem")
 			call(t, "install", flag, "demo", "--dry-run")
-			if exists(join(home, "changes")) || exists(join(home, ".toolbox")) {
+			if exists(join(home, "changes")) || exists(join(home, ".kitpick")) {
 				t.Fatal("preview modified state")
 			}
 			reject(t, "install", flag, "--owner", "bad", "demo")
