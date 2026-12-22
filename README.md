@@ -5,6 +5,7 @@
 **Find, install, and remove command-line tools from one terminal.**
 
 [![Homebrew tap](https://img.shields.io/badge/Homebrew-bafomet111%2Ftap-FBB040?style=flat-square&logo=homebrew&logoColor=white)](https://github.com/Bafomet111/homebrew-tap)
+[![GitHub release asset downloads](https://img.shields.io/github/downloads/Bafomet111/kitpick/total?style=flat-square&logo=github&label=asset%20downloads&color=2563EB)](https://github.com/Bafomet111/kitpick/releases "Downloads of binary archives, installers and checksum files across all releases")
 ![Go 1.23+](https://img.shields.io/badge/Go-1.23%2B-007D9C?style=flat-square&logo=go&logoColor=white)
 ![Platform macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-334155?style=flat-square)
 ![SQLite](https://img.shields.io/badge/registry-SQLite-0F766E?style=flat-square&logo=sqlite)
