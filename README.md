@@ -60,7 +60,16 @@ Run `kitpick setup` to repeat the interactive check. Use `kitpick setup --full -
 Setup uses a detected Linux package manager or Homebrew for Python and Go. It skips components already present. Add `--yes` to approve the selected setup. Interactive package installs can also offer to set up a missing manager. In scripts, run setup separately before `kitpick install --yes`.
 
 > [!NOTE]
-> The CLI currently displays help and prompts in Russian. At confirmation prompts, enter `y` or `да` to proceed. Press Enter to cancel.
+## Language
+
+Kitpick uses Russian for Russian locales and English otherwise. It checks the first non-empty value of `LC_ALL`, `LC_MESSAGES`, and `LANG`, in that order. Override the language for one command with `--lang en` or `--lang ru`.
+
+```sh
+kitpick --lang en tui
+kitpick list --lang ru
+```
+
+At confirmation prompts, enter `y` or `да` to proceed. Press Enter to cancel. Package descriptions and output from external tools retain their original language.
 
 ## Interactive menu
 

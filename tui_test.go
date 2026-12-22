@@ -13,7 +13,7 @@ func TestMenuNavigation(t *testing.T) {
 	home := setup(t)
 	m := &menu{cli: cli{root: join(home, ".kitpick")}, width: 60, height: 14}
 	m.Update(m.Init()())
-	if !strings.Contains(m.View(), "Реестр пуст") || exists(m.cli.root) {
+	if !strings.Contains(m.View(), "Registry empty") || exists(m.cli.root) {
 		t.Fatal(m.View())
 	}
 	_, pending := m.Update(tea.KeyMsg{Type: tea.KeyTab})
@@ -23,7 +23,7 @@ func TestMenuNavigation(t *testing.T) {
 	_, updates := m.Update(tea.KeyMsg{Type: tea.KeyTab})
 	m.Update(updates())
 	m.Update(pending())
-	if m.tab != updatesPanel || m.editing || m.loading || !strings.Contains(m.View(), "Нет доступных") {
+	if m.tab != updatesPanel || m.editing || m.loading || !strings.Contains(m.View(), "No updates available") {
 		t.Fatal(m.View())
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyRight})

@@ -92,7 +92,7 @@ func (b brewItem) card(k string) (choice, string, error) {
 	name := b.identifier()
 	ref := b.Tap + "/" + name
 	if !valid.MatchString(ref) || strings.Count(ref, "/") != 2 || !scriptName.MatchString(name) {
-		return choice{}, "", usageError("Ошибка данных Homebrew")
+		return choice{}, "", usageError(tr("Invalid Homebrew data", "Ошибка данных Homebrew"))
 	}
 	url := first(b.URL, b.URLs.Stable.URL)
 	var repo, owner string
@@ -108,17 +108,17 @@ func (b brewItem) card(k string) (choice, string, error) {
 		fmt.Println("  " + clean(b.Desc))
 	}
 	if b.Installed != nil {
-		fmt.Println("  Установлено ·", first(b.versions(), "нет"))
+		fmt.Println(tr("  Installed ·", "  Установлено ·"), first(b.versions(), tr("no", "нет")))
 	}
-	fmt.Println("  Владелец ·", first(owner, "не определён"))
+	fmt.Println(tr("  Owner ·", "  Владелец ·"), first(owner, tr("unknown", "не определён")))
 	if repo != "" {
-		fmt.Println("  Код ·", repo)
+		fmt.Println(tr("  Source code ·", "  Код ·"), repo)
 	}
 	if b.Homepage != "" && strings.TrimRight(b.Homepage, "/") != repo {
-		fmt.Println("  Сайт ·", clean(b.Homepage))
+		fmt.Println(tr("  Website ·", "  Сайт ·"), clean(b.Homepage))
 	}
 	if b.Caveats != "" {
-		fmt.Println("  Примечание ·", strings.TrimSpace(b.Caveats))
+		fmt.Println(tr("  Note ·", "  Примечание ·"), strings.TrimSpace(b.Caveats))
 	}
 	return choice{k, ref, first(repo, b.Homepage, url)}, owner, nil
 }
@@ -161,7 +161,7 @@ func (c *cli) brewChoices(name, kind string, saved choice) ([]choice, error) {
 				continue
 			}
 			if len(entries) != 1 {
-				return nil, usageError("Ошибка данных Homebrew для " + m)
+				return nil, usageError(tr("Invalid Homebrew data for ", "Ошибка данных Homebrew для ") + m)
 			}
 			opt, owner, e := entries[0].card(k)
 			if e != nil {
@@ -234,7 +234,7 @@ func (c *cli) selectPackage(name string, saved choice) (choice, error) {
 		labels = append(labels, details(v.kind, v.ref, v.origin)+"\n   → kitpick install --"+v.kind+" "+v.ref)
 	}
 	if len(labels) > 0 && (automatic || len(labels) > 1) {
-		fmt.Println("Источники установки")
+		fmt.Println(tr("Installation sources", "Источники установки"))
 	}
 	if len(failures) > 0 || (automatic && len(labels) == 1) {
 		for i, label := range labels {
@@ -242,7 +242,7 @@ func (c *cli) selectPackage(name string, saved choice) (choice, error) {
 		}
 	}
 	if len(failures) > 0 {
-		return choice{}, usageError("Поиск неполный · " + errors.Join(failures...).Error() + ". Укажите источник явно")
+		return choice{}, usageError(tr("Incomplete search · ", "Поиск неполный · ") + errors.Join(failures...).Error() + tr(". Specify a source explicitly", ". Укажите источник явно"))
 	}
 	i, e := c.choose(labels)
 	if e != nil || i < 0 {
@@ -284,7 +284,7 @@ func installedBrew(query, source string) ([]target, error) {
 				continue
 			}
 			if !valid.MatchString(ref) || !scriptName.MatchString(name) {
-				return nil, usageError("Некорректное имя Homebrew")
+				return nil, usageError(tr("Invalid Homebrew name", "Некорректное имя Homebrew"))
 			}
 			detail := details(ref, b.versions(), clean(b.Desc))
 			if query == qualified {
