@@ -10,7 +10,11 @@ import (
 	"strings"
 )
 
-var noSetupManager = errors.New("Нужен системный менеджер или Homebrew · kitpick setup --brew")
+type missingManager struct{}
+
+func (missingManager) Error() string {
+	return tr("A system package manager or Homebrew is required · kitpick setup --brew", "Нужен системный менеджер или Homebrew · kitpick setup --brew")
+}
 
 const brewInstaller = "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh"
 const pdtmModule = "github.com/projectdiscovery/pdtm/cmd/pdtm@latest"
@@ -56,7 +60,7 @@ for module in ("pip","venv","ensurepip"):
 func reportPython() {
 	path := pythonPath()
 	if missing := pythonMissing(path); len(missing) > 0 {
-		fmt.Println("Python · отсутствует", strings.Join(missing, ", "), "→ kitpick setup --pip")
+		fmt.Println(tr("Python · missing", "Python · отсутствует"), strings.Join(missing, ", "), "→ kitpick setup --pip")
 	} else {
 		fmt.Println("Python + pip + venv ·", path)
 	}
@@ -79,7 +83,7 @@ func (c *cli) requireComponent(k string) error {
 	} else if ready(k) {
 		return nil
 	}
-	hint := usageError("Не настроен " + k + " · kitpick setup --" + k)
+	hint := usageError(tr("Not configured · ", "Не настроен ") + k + " · kitpick setup --" + k)
 	if !c.interactive || c.dry || c.yes {
 		return hint
 	}
@@ -107,7 +111,7 @@ func (c *cli) prerequisite(tool string) ([]string, error) {
 	}
 	brew := binary("brew")
 	if brew == "" && c.dry {
-		fmt.Println("Потребуется Homebrew · kitpick setup --brew")
+		fmt.Println(tr("Homebrew required · kitpick setup --brew", "Потребуется Homebrew · kitpick setup --brew"))
 		brew = "brew"
 	}
 	if brew == "" && (c.source == "pip" || c.source == "pdtm") {
@@ -119,7 +123,7 @@ func (c *cli) prerequisite(tool string) ([]string, error) {
 	if brew != "" {
 		return []string{brew, "install", packages[tool]["brew"][0]}, nil
 	}
-	return nil, noSetupManager
+	return nil, missingManager{}
 }
 
 func installBrew(yes bool) error {
@@ -143,7 +147,7 @@ func installBrew(yes bool) error {
 func installPDTM() error {
 	goBin := setupTool("go")
 	if goBin == "" {
-		return usageError("Go не найден в PATH")
+		return usageError(tr("Go not found in PATH", "Go не найден в PATH"))
 	}
 	home, e := os.UserHomeDir()
 	if e != nil {
@@ -176,16 +180,16 @@ func (c *cli) setupOne(k string) error {
 		return e
 	}
 	if len(args) > 0 {
-		fmt.Println("Команда ·", strings.Join(args, " "))
+		fmt.Println(tr("Command ·", "Команда ·"), strings.Join(args, " "))
 	}
 	if k == "pdtm" {
-		fmt.Println("Команда · go install", pdtmModule, "→ ~/go/bin")
+		fmt.Println(tr("Command · go install", "Команда · go install"), pdtmModule, "→ ~/go/bin")
 	}
 	if c.dry {
 		return nil
 	}
-	label := map[string]string{"brew": "Homebrew", "pip": "Python с pip и venv", "pdtm": "PDTM"}
-	ok, e := c.confirm("Установить " + label[k])
+	label := map[string]string{"brew": "Homebrew", "pip": tr("Python with pip and venv", "Python с pip и venv"), "pdtm": "PDTM"}
+	ok, e := c.confirm(tr("Install ", "Установить ") + label[k])
 	if e != nil || !ok {
 		return e
 	}
@@ -204,23 +208,23 @@ func (c *cli) setupOne(k string) error {
 		return e
 	}
 	if !ready(k) {
-		return usageError("Проверка " + k + " не прошла · проверьте PATH и выполните kitpick doctor")
+		return usageError(tr("Check for ", "Проверка ") + k + tr(" failed · check PATH and run kitpick doctor", " не прошла · проверьте PATH и выполните kitpick doctor"))
 	}
-	fmt.Println("Настроено ·", k)
+	fmt.Println(tr("Configured ·", "Настроено ·"), k)
 	return nil
 }
 
 func (c *cli) setupComponents() error {
-	fmt.Printf("kitpick · %s/%s · SQLite доступна\n", runtime.GOOS, runtime.GOARCH)
+	fmt.Printf(tr("kitpick · %s/%s · SQLite available\n", "kitpick · %s/%s · SQLite доступна\n"), runtime.GOOS, runtime.GOARCH)
 	for _, k := range systemSources() {
 		fmt.Println(k, "·", systemPath(k))
 	}
 	for _, k := range []string{"brew", "pdtm"} {
-		fmt.Println(k, "·", first(binary(k), "не установлен"))
+		fmt.Println(k, "·", first(binary(k), tr("not installed", "не установлен")))
 	}
 	reportPython()
 	if c.source == "" && !c.interactive && !c.yes && !c.dry {
-		fmt.Println("Для установки выберите kitpick setup --brew, --pip или --pdtm")
+		fmt.Println(tr("To install, use kitpick setup --brew, --pip or --pdtm", "Для установки выберите kitpick setup --brew, --pip или --pdtm"))
 		return nil
 	}
 	var failures []error
@@ -229,7 +233,7 @@ func (c *cli) setupComponents() error {
 			continue
 		}
 		if e := c.setupOne(k); e != nil {
-			if errors.Is(e, noSetupManager) && c.source == "" {
+			if errors.Is(e, missingManager{}) && c.source == "" {
 				fmt.Println(k, "·", e)
 				continue
 			}

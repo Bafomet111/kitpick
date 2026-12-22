@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -33,7 +34,7 @@ func binary(name string) string {
 
 func execute(dir, bin string, args ...string) error {
 	if bin == "" {
-		return usageError("Менеджер пакетов не найден")
+		return usageError(tr("Package manager not found", "Менеджер пакетов не найден"))
 	}
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = dir
@@ -46,7 +47,7 @@ func execute(dir, bin string, args ...string) error {
 func brew(args ...string) (string, error) {
 	path := binary("brew")
 	if path == "" {
-		return "", usageError("Homebrew не найден")
+		return "", usageError(tr("Homebrew not found", "Homebrew не найден"))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -71,7 +72,7 @@ func brew(args ...string) (string, error) {
 func pdtm(home string, args ...string) (string, error) {
 	bin := binary("pdtm")
 	if bin == "" {
-		return "", usageError("PDTM не найден в PATH или ~/go/bin")
+		return "", usageError(tr("PDTM not found in PATH or ~/go/bin", "PDTM не найден в PATH или ~/go/bin"))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
@@ -94,7 +95,7 @@ func pdtmFiles() (string, []string, error) {
 	}
 	paths := regexp.MustCompile(`(?m)^(?:\[INF\][ \t]*Path:[ \t]*)?(/[^/\s][^\n]*)$`).FindAllStringSubmatch(raw, -1)
 	if len(paths) != 1 {
-		return "", nil, usageError("Не удалось определить каталог PDTM")
+		return "", nil, usageError(tr("Could not locate the PDTM directory", "Не удалось определить каталог PDTM"))
 	}
 	dir := strings.TrimSpace(paths[0][1])
 	files, e := os.ReadDir(dir)
@@ -121,7 +122,7 @@ func (c *cli) pdtmInfo() error {
 		}
 		v := regexp.MustCompile(`\bv?\d+(?:\.\d+)*(?:[-+][\w.-]+)?\b`).FindString(raw)
 		if v == "" {
-			v = "версия неизвестна"
+			v = tr("unknown version", "версия неизвестна")
 		}
 		fmt.Println(title("PDTM"), v, binary("pdtm"))
 	}
@@ -129,26 +130,26 @@ func (c *cli) pdtmInfo() error {
 	if e != nil {
 		return e
 	}
-	fmt.Println(title("Каталог PDTM"), dir)
+	fmt.Println(title(tr("PDTM directory", "Каталог PDTM")), dir)
 	if !exists(dir) {
-		fmt.Println("Каталог ещё не создан")
+		fmt.Println(tr("Directory has not been created yet", "Каталог ещё не создан"))
 		if c.cmd == "list" {
 			return nil
 		}
 	}
 	switch c.cmd {
 	case "pdtm":
-		fmt.Println("Исполняемых файлов ·", len(names))
+		fmt.Println(tr("Executables ·", "Исполняемых файлов ·"), len(names))
 	case "info":
 		if !slices.Contains(names, c.item) {
-			return usageError("Файл не найден в каталоге PDTM")
+			return usageError(tr("File not found in the PDTM directory", "Файл не найден в каталоге PDTM"))
 		}
 		path := join(dir, c.item)
 		sum, e := digest(path)
 		if e != nil {
 			return e
 		}
-		fmt.Printf("%s [pdtm]\nПуть · %s\nSHA256 · %s\n", title(c.item), path, sum)
+		fmt.Printf(tr("%s [pdtm]\nPath · %s\nSHA256 · %s\n", "%s [pdtm]\nПуть · %s\nSHA256 · %s\n"), title(c.item), path, sum)
 	default:
 		count := 0
 		for _, name := range names {
@@ -159,9 +160,9 @@ func (c *cli) pdtmInfo() error {
 		}
 		if count == 0 {
 			if c.item == "" {
-				fmt.Println("Нет исполняемых файлов")
+				fmt.Println(tr("No executables", "Нет исполняемых файлов"))
 			} else {
-				fmt.Println("Ничего не найдено")
+				fmt.Println(tr("No matches found", "Ничего не найдено"))
 			}
 		}
 	}
@@ -181,7 +182,7 @@ func pdtmCatalog() ([]string, error) {
 	}
 	entries := regexp.MustCompile(`(?m)^[ \t]*\d+\.[ \t]+([\w.+-]+)[ \t]+\(([^)\n]+)\)`).FindAllStringSubmatch(raw, -1)
 	if len(entries) == 0 {
-		return nil, fmt.Errorf("не удалось прочитать список PDTM")
+		return nil, errors.New(tr("could not read the PDTM list", "не удалось прочитать список PDTM"))
 	}
 	var names []string
 	for _, m := range entries {
@@ -222,7 +223,7 @@ func pypi(name string) (string, string, error) {
 		return "", "", e
 	}
 	if data.Info.Version == "" {
-		return "", "", fmt.Errorf("некорректный ответ PyPI")
+		return "", "", errors.New(tr("invalid PyPI response", "некорректный ответ PyPI"))
 	}
 	return clean(data.Info.Version), clean(data.Info.Summary), nil
 }
@@ -252,7 +253,7 @@ func (c *cli) lookup(kind string) ([]result, error) {
 	case "pip":
 		if !pyName.MatchString(q) {
 			if c.source == "pip" {
-				return nil, usageError("Укажите точное имя проекта PyPI")
+				return nil, usageError(tr("Enter the exact PyPI project name", "Укажите точное имя проекта PyPI"))
 			}
 			return nil, nil
 		}
@@ -308,7 +309,7 @@ func (c *cli) lookup(kind string) ([]result, error) {
 func (c *cli) search() error {
 	c.item = strings.TrimSpace(c.item)
 	if c.item == "" || strings.HasPrefix(c.item, "-") {
-		return usageError("Укажите поисковый запрос")
+		return usageError(tr("Enter a search query", "Укажите поисковый запрос"))
 	}
 	kinds, rows, errs := c.searchSources()
 	failed := false
@@ -322,7 +323,7 @@ func (c *cli) search() error {
 		}
 	}
 	total := 0
-	for i, label := range []string{"Точные совпадения", "Другие результаты"} {
+	for i, label := range []string{tr("Exact matches", "Точные совпадения"), tr("Other results", "Другие результаты")} {
 		var group []result
 		for _, r := range rows {
 			for _, v := range r {
@@ -339,7 +340,7 @@ func (c *cli) search() error {
 		for _, v := range group {
 			marker := ""
 			if v.installed {
-				marker = " · установлено"
+				marker = tr(" · installed", " · установлено")
 			}
 			fmt.Printf("  %s  [%s]%s\n", title(v.name), v.label, marker)
 			if v.summary != "" {
@@ -350,9 +351,9 @@ func (c *cli) search() error {
 	}
 	if total == 0 {
 		if failed {
-			fmt.Println("Нет результатов в доступных источниках")
+			fmt.Println(tr("No results from available sources", "Нет результатов в доступных источниках"))
 		} else {
-			fmt.Println("Ничего не найдено")
+			fmt.Println(tr("No matches found", "Ничего не найдено"))
 		}
 	}
 	return nil

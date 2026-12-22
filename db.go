@@ -11,6 +11,7 @@ static int bind_text(sqlite3_stmt *s, int i, const char *v) {
 */
 import "C"
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -75,11 +76,11 @@ func (d *database) query(sql string, args ...string) ([][]string, error) {
 	}
 	defer C.sqlite3_finalize(stmt)
 	if int(C.sqlite3_bind_parameter_count(stmt)) != len(args) {
-		return nil, fmt.Errorf("SQLite · неверное число параметров")
+		return nil, errors.New(tr("SQLite · incorrect parameter count", "SQLite · неверное число параметров"))
 	}
 	for i, v := range args {
 		if strings.ContainsRune(v, 0) {
-			return nil, fmt.Errorf("недопустимый параметр")
+			return nil, errors.New(tr("invalid parameter", "недопустимый параметр"))
 		}
 		p := C.CString(v)
 		rc := C.bind_text(stmt, C.int(i+1), p)

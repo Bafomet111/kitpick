@@ -18,9 +18,9 @@ func (t target) label() string {
 	if k == "formula" || k == "cask" || k == "auto" {
 		k = "Homebrew/" + k
 	}
-	scope := "внешняя установка"
+	scope := tr("external installation", "внешняя установка")
 	if t.registered {
-		scope = "реестр kitpick"
+		scope = tr("kitpick registry", "реестр kitpick")
 	}
 	return details(t.name+" ["+k+"]", scope, t.detail)
 }
@@ -33,7 +33,7 @@ func (c *cli) scripts(name string) ([]string, error) {
 	var scripts []string
 	for _, r := range rows {
 		if !scriptName.MatchString(r[0]) {
-			return nil, usageError("Недопустимое имя команды")
+			return nil, usageError(tr("Invalid command name", "Недопустимое имя команды"))
 		}
 		scripts = append(scripts, r[0])
 	}
@@ -43,7 +43,7 @@ func (c *cli) scripts(name string) ([]string, error) {
 func (c *cli) targets() ([]target, error) {
 	q, s := c.item, c.source
 	if !valid.MatchString(q) {
-		return nil, usageError("Недопустимое имя программы")
+		return nil, usageError(tr("Invalid program name", "Недопустимое имя программы"))
 	}
 	var found []target
 	if (s == "" || s == "local") && localName.MatchString(q) {
@@ -53,7 +53,7 @@ func (c *cli) targets() ([]target, error) {
 		}
 		for _, r := range rows {
 			p := join(c.bin, q)
-			found = append(found, target{"local", q, q, details(p+" ← "+r[0], status(p, r[1])), r[1], true})
+			found = append(found, target{"local", q, q, details(p+" ← "+r[0], status(p, r[1]).String()), r[1], true})
 		}
 	}
 	pkgs, e := c.db.query(packagesSQL + " ORDER BY name")
@@ -84,16 +84,16 @@ func (c *cli) targets() ([]target, error) {
 		if e != nil {
 			return nil, e
 		}
-		detail := "окружение целиком · " + env
+		detail := tr("entire environment · ", "окружение целиком · ") + env
 		if len(scripts) > 0 {
-			detail += " · команды " + strings.Join(scripts, ", ")
+			detail += tr(" · commands ", " · команды ") + strings.Join(scripts, ", ")
 		}
 		found = append(found, target{"pip", name, name, detail, "", true})
 	}
 	if systemKind(s) || s == "" && registered != "" {
 		k := first(s, registered)
 		if !localName.MatchString(q) {
-			return nil, usageError("Недопустимое имя пакета")
+			return nil, usageError(tr("Invalid package name", "Недопустимое имя пакета"))
 		}
 		pkgs, err := installedSystem(k)
 		if err != nil {
@@ -102,17 +102,17 @@ func (c *cli) targets() ([]target, error) {
 		if pkgs[q] != "" {
 			found = append(found, target{k, q, q, pkgs[q], "", registered == k})
 		} else if registered == k {
-			found = append(found, target{k, q, "", "пакет отсутствует · только снятие с учёта", "", true})
+			found = append(found, target{k, q, "", tr("package missing · unregister only", "пакет отсутствует · только снятие с учёта"), "", true})
 		}
 	}
 	if (s == "" || s == "pdtm") && (binary("pdtm") != "" || known || s == "pdtm") {
 		dir, names, e := pdtmFiles()
 		if e != nil {
-			return nil, fmt.Errorf("Не удалось проверить PDTM. Уточните источник · %w", e)
+			return nil, fmt.Errorf(tr("Could not check PDTM. Specify the source · %w", "Не удалось проверить PDTM. Уточните источник · %w"), e)
 		} else if slices.Contains(names, q) {
 			found = append(found, target{"pdtm", q, q, join(dir, q), "", known})
 		} else if known && !exists(join(dir, q)) {
-			found = append(found, target{"pdtm", q, "", "файл отсутствует · только снятие с учёта", "", true})
+			found = append(found, target{"pdtm", q, "", tr("file missing · unregister only", "файл отсутствует · только снятие с учёта"), "", true})
 		}
 	}
 	if s != "" && s != "formula" && s != "cask" && s != "brew" {
@@ -123,7 +123,7 @@ func (c *cli) targets() ([]target, error) {
 	}
 	external, e := installedBrew(q, s)
 	if e != nil {
-		return nil, fmt.Errorf("Не удалось проверить Homebrew. Уточните источник · %w", e)
+		return nil, fmt.Errorf(tr("Could not check Homebrew. Specify the source · %w", "Не удалось проверить Homebrew. Уточните источник · %w"), e)
 	}
 	for _, r := range pkgs {
 		name, k, ref := r[0], r[1], first(r[2], r[0])
@@ -131,7 +131,7 @@ func (c *cli) targets() ([]target, error) {
 			continue
 		}
 		if !valid.MatchString(ref) || !valid.MatchString(name) {
-			return nil, usageError("Недопустимая запись Homebrew")
+			return nil, usageError(tr("Invalid Homebrew entry", "Недопустимая запись Homebrew"))
 		}
 		if k == "auto" && (s == "formula" || s == "cask") {
 			k = s
@@ -163,9 +163,9 @@ func (c *cli) remove() error {
 	}
 	if len(choices) == 0 {
 		if path, e := exec.LookPath(c.item); e == nil {
-			fmt.Println("Файл найден, но источник установки не подтверждён ·", path)
+			fmt.Println(tr("File found, installation source unverified ·", "Файл найден, но источник установки не подтверждён ·"), path)
 		}
-		return usageError("Установленный пакет не найден в выбранных источниках")
+		return usageError(tr("Installed package not found in the selected sources", "Установленный пакет не найден в выбранных источниках"))
 	}
 	var labels []string
 	for _, p := range choices {
@@ -176,27 +176,27 @@ func (c *cli) remove() error {
 		return e
 	}
 	p := choices[i]
-	fmt.Println("К удалению ·", p.label())
+	fmt.Println(tr("To remove ·", "К удалению ·"), p.label())
 	if p.name != c.item {
-		fmt.Printf("Запрос «%s» соответствует пакету «%s». Он будет удалён целиком.\n", c.item, p.name)
+		fmt.Printf(tr("Your query “%s” matches package “%s”. The entire package will be removed.\n", "Запрос «%s» соответствует пакету «%s». Он будет удалён целиком.\n"), c.item, p.name)
 	}
 	var args []string
 	switch p.kind {
 	case "apt", "dnf", "pacman":
 		if p.ref != "" {
 			args = c.systemCommand(p.kind, "remove", p.name)
-			fmt.Println("Команда ·", strings.Join(args, " "))
+			fmt.Println(tr("Command ·", "Команда ·"), strings.Join(args, " "))
 		}
 	case "local":
 		path := join(c.bin, p.name)
 		state := status(path, p.hash)
 		switch state {
-		case "ok", "нет прав на запуск":
-			fmt.Println("Удаление файла", path)
-		case "отсутствует":
-			fmt.Println("Снятие с учёта", path)
+		case fileOK, fileNotExecutable:
+			fmt.Println(tr("Remove file", "Удаление файла"), path)
+		case fileMissing:
+			fmt.Println(tr("Unregister", "Снятие с учёта"), path)
 		default:
-			return usageError("Удаление запрещено · " + state)
+			return usageError(tr("Cannot remove · ", "Удаление запрещено · ") + state.String())
 		}
 	case "pip":
 	case "pdtm":
@@ -204,24 +204,24 @@ func (c *cli) remove() error {
 			break
 		}
 		args = []string{"-r", p.name}
-		fmt.Println("Команда · pdtm -r", p.name)
+		fmt.Println(tr("Command · pdtm -r", "Команда · pdtm -r"), p.name)
 	default:
 		args = []string{"uninstall"}
 		if p.kind != "auto" {
 			args = append(args, "--"+p.kind)
 		}
 		args = append(args, p.ref)
-		fmt.Println("Команда · brew", strings.Join(args, " "))
+		fmt.Println(tr("Command · brew", "Команда · brew"), strings.Join(args, " "))
 	}
 	if c.dry {
 		return nil
 	}
-	ok, e := c.confirm("Удалить " + p.name)
+	ok, e := c.confirm(tr("Remove ", "Удалить ") + p.name)
 	if e != nil {
 		return e
 	}
 	if !ok {
-		fmt.Println("Удаление отменено")
+		fmt.Println(tr("Removal cancelled", "Удаление отменено"))
 		return nil
 	}
 	lock, e := c.lock(p.name)
@@ -234,7 +234,7 @@ func (c *cli) remove() error {
 		return e
 	}
 	if !slices.Contains(current, p) {
-		return usageError("Сведения об установке изменились. Повторите команду")
+		return usageError(tr("Installation details changed. Run the command again", "Сведения об установке изменились. Повторите команду"))
 	}
 	var paths []string
 	switch p.kind {
@@ -246,9 +246,9 @@ func (c *cli) remove() error {
 		e = c.stage(paths, func() error { return c.db.record("remove", p.name, []string{"DELETE FROM apps WHERE name=?", p.name}) })
 		if e == nil {
 			if len(paths) == 0 {
-				fmt.Println("Регистрация удалена", path)
+				fmt.Println(tr("Registry entry removed", "Регистрация удалена"), path)
 			} else {
-				fmt.Println("Удалено", path)
+				fmt.Println(tr("Removed", "Удалено"), path)
 			}
 		}
 		return e
@@ -312,7 +312,7 @@ func (c *cli) stage(paths []string, commit func() error) (err error) {
 		if err != nil {
 			for i := len(backups) - 1; i >= 0; i-- {
 				if exists(paths[i]) || os.Rename(backups[i], paths[i]) != nil {
-					err = fmt.Errorf("%w · резервная копия сохранена в %s", err, dir)
+					err = fmt.Errorf(tr("%w · backup saved to %s", "%w · резервная копия сохранена в %s"), err, dir)
 					return
 				}
 			}

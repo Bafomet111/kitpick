@@ -26,18 +26,18 @@ func (c *cli) inventory() ([]entry, error) {
 	for _, r := range rows {
 		p := entry{r[0], r[1], r[2], r[3]}
 		if systemKind(p.kind) && !localName.MatchString(p.name) {
-			return nil, usageError("Некорректное имя системного пакета")
+			return nil, usageError(tr("Invalid system package name", "Некорректное имя системного пакета"))
 		}
 		if c.item != "" && c.item != p.name && !(p.kind == "pip" && canonical(c.item) == canonical(p.name)) {
 			continue
 		}
 		if !valid.MatchString(p.name) || (p.kind == "local" || p.kind == "pdtm") && !localName.MatchString(p.name) || p.kind != "local" && !valid.MatchString(p.ref) {
-			return nil, usageError("Некорректная запись реестра")
+			return nil, usageError(tr("Invalid registry entry", "Некорректная запись реестра"))
 		}
 		items = append(items, p)
 	}
 	if c.item != "" && len(items) != 1 {
-		return nil, usageError("Укажите одно зарегистрированное имя из list")
+		return nil, usageError(tr("Specify one registered name from kitpick list", "Укажите одно зарегистрированное имя из list"))
 	}
 	return items, nil
 }
@@ -48,7 +48,7 @@ func (c *cli) doctor() error {
 		return e
 	}
 	if len(rows) != 1 || rows[0][0] != "ok" {
-		return fmt.Errorf("Ошибка проверки SQLite · %v", rows)
+		return fmt.Errorf(tr("SQLite check failed · %v", "Ошибка проверки SQLite · %v"), rows)
 	}
 	items, e := c.inventory()
 	if e != nil {
@@ -57,14 +57,14 @@ func (c *cli) doctor() error {
 	var issues []error
 	report := func(name, msg string) { issues = append(issues, fmt.Errorf("%s · %s", name, msg)) }
 	if !slices.Contains(filepath.SplitList(os.Getenv("PATH")), c.bin) {
-		fmt.Println("В PATH отсутствует", c.bin)
+		fmt.Println(tr("Missing from PATH ·", "В PATH отсутствует"), c.bin)
 	}
 	for _, manager := range []string{"brew", "pdtm", "python3"} {
 		path, _ := exec.LookPath(manager)
 		if manager != "python3" {
 			path = binary(manager)
 		}
-		fmt.Println(manager, "·", first(path, "не найден"))
+		fmt.Println(manager, "·", first(path, tr("not found", "не найден")))
 	}
 	for _, k := range systemSources() {
 		fmt.Println(k, "·", systemPath(k))
@@ -80,15 +80,15 @@ func (c *cli) doctor() error {
 		case "apt", "dnf", "pacman":
 			pkgs, err := installedSystem(p.kind)
 			if systemPath(p.kind) == "" {
-				report(p.name, "не найден "+p.kind)
+				report(p.name, tr("not found · ", "не найден ")+p.kind)
 			} else if err != nil {
 				report(p.name, err.Error())
 			} else if pkgs[p.name] == "" {
-				report(p.name, "пакет отсутствует")
+				report(p.name, tr("package missing", "пакет отсутствует"))
 			}
 		case "local":
-			if state := status(join(c.bin, p.name), p.hash); state != "ok" {
-				report(p.name, state)
+			if state := status(join(c.bin, p.name), p.hash); state != fileOK {
+				report(p.name, state.String())
 			}
 		case "pip":
 			env, err := c.envPath(p.name)
@@ -97,7 +97,7 @@ func (c *cli) doctor() error {
 				continue
 			}
 			if !executable(join(env, "bin/python")) || !exists(join(env, "pyvenv.cfg")) {
-				report(p.name, "повреждено окружение")
+				report(p.name, tr("broken environment", "повреждено окружение"))
 			}
 			scripts, err := c.scripts(p.name)
 			if err != nil {
@@ -107,7 +107,7 @@ func (c *cli) doctor() error {
 				link := join(c.bin, s)
 				dest, err := os.Readlink(link)
 				if err != nil || dest != join(env, "bin", s) || !executable(link) {
-					report(p.name, "проверьте ссылку "+link)
+					report(p.name, tr("check symlink ", "проверьте ссылку ")+link)
 				}
 			}
 		case "pdtm":
@@ -117,7 +117,7 @@ func (c *cli) doctor() error {
 			if pdErr != nil {
 				report(p.name, pdErr.Error())
 			} else if !executable(join(pdDir, p.name)) {
-				report(p.name, "нет исполняемого файла PDTM")
+				report(p.name, tr("PDTM executable missing", "нет исполняемого файла PDTM"))
 			}
 		case "formula", "cask", "auto":
 			if !checked {
@@ -137,13 +137,13 @@ func (c *cli) doctor() error {
 				}
 			}
 			if !found {
-				report(p.name, "нет в Homebrew")
+				report(p.name, tr("missing from Homebrew", "нет в Homebrew"))
 			}
 		default:
-			report(p.name, "неизвестный источник")
+			report(p.name, tr("unknown source", "неизвестный источник"))
 		}
 	}
-	fmt.Println("Проверено записей ·", len(items), "· ошибок ·", len(issues))
+	fmt.Println(tr("Entries checked ·", "Проверено записей ·"), len(items), tr("· errors ·", "· ошибок ·"), len(issues))
 	return errors.Join(issues...)
 }
 
@@ -169,7 +169,7 @@ func (c *cli) updates() error {
 		if c.cmd != "update" || c.dry {
 			continue
 		}
-		yes, err := c.confirm("Обновить " + p.name)
+		yes, err := c.confirm(tr("Update ", "Обновить ") + p.name)
 		if err != nil {
 			return err
 		}
@@ -181,7 +181,7 @@ func (c *cli) updates() error {
 		}
 	}
 	if count == 0 && len(failures) == 0 {
-		fmt.Println("Нет доступных обновлений")
+		fmt.Println(tr("No updates available", "Нет доступных обновлений"))
 	}
 	return errors.Join(failures...)
 }
@@ -193,11 +193,11 @@ func (c *cli) available(p entry, brewOutdated func() (string, error)) (string, e
 	case "apt", "dnf", "pacman":
 		return systemUpdate(p.kind, p.name)
 	case "local":
-		if state := status(join(c.bin, p.name), p.hash); state != "ok" {
-			return "", errors.New(state)
+		if state := status(join(c.bin, p.name), p.hash); state != fileOK {
+			return "", errors.New(state.String())
 		}
 		if !executable(p.ref) {
-			return "", fmt.Errorf("недоступен источник %s", p.ref)
+			return "", fmt.Errorf(tr("source unavailable · %s", "недоступен источник %s"), p.ref)
 		}
 		sum, e := digest(p.ref)
 		if e != nil || sum == p.hash {
@@ -210,7 +210,7 @@ func (c *cli) available(p entry, brewOutdated func() (string, error)) (string, e
 			return "", e
 		}
 		if !executable(join(dir, p.name)) {
-			return "", errors.New("нет файла PDTM")
+			return "", errors.New(tr("PDTM file missing", "нет файла PDTM"))
 		}
 		home, e := os.MkdirTemp("", "kitpick-")
 		if e != nil {
@@ -236,10 +236,10 @@ func (c *cli) available(p entry, brewOutdated func() (string, error)) (string, e
 			case "latest":
 				return "", nil
 			case "outdated":
-				return first(clean(m[3]), "доступно обновление"), nil
+				return first(clean(m[3]), tr("update available", "доступно обновление")), nil
 			}
 		}
-		return "", errors.New("PDTM не определил версию")
+		return "", errors.New(tr("PDTM could not determine the version", "PDTM не определил версию"))
 	case "pip":
 		env, e := c.envPath(p.name)
 		if e != nil {
@@ -268,7 +268,7 @@ func (c *cli) available(p entry, brewOutdated func() (string, error)) (string, e
 			}
 		}
 		if strings.Contains(warnings.String(), "WARNING:") {
-			return "", errors.New("не удалось проверить PyPI")
+			return "", errors.New(tr("could not check PyPI", "не удалось проверить PyPI"))
 		}
 		return "", nil
 	case "formula", "cask", "auto":
@@ -286,7 +286,7 @@ func (c *cli) available(p entry, brewOutdated func() (string, error)) (string, e
 			return "", e
 		}
 		if data.Formulae == nil && data.Casks == nil {
-			return "", errors.New("нет данных Homebrew")
+			return "", errors.New(tr("no Homebrew data", "нет данных Homebrew"))
 		}
 		pkgs := data.Formulae
 		if p.kind == "cask" {
@@ -301,7 +301,7 @@ func (c *cli) available(p entry, brewOutdated func() (string, error)) (string, e
 		}
 		return "", nil
 	}
-	return "", usageError("Неизвестный источник")
+	return "", usageError(tr("Unknown source", "Неизвестный источник"))
 }
 
 func (p entry) brewArgs(action string) []string {
@@ -323,7 +323,7 @@ func (c *cli) upgrade(p entry, description string) error {
 		return e
 	}
 	if !slices.Contains(items, p) {
-		return usageError("Запись изменилась. Повторите команду")
+		return usageError(tr("Entry changed. Run the command again", "Запись изменилась. Повторите команду"))
 	}
 	switch p.kind {
 	case "local":
@@ -346,8 +346,8 @@ func (c *cli) upgrade(p entry, description string) error {
 
 func (c *cli) refreshLocal(p entry, description string) error {
 	dst := join(c.bin, p.name)
-	if status(dst, p.hash) != "ok" {
-		return usageError("Копия изменилась")
+	if status(dst, p.hash) != fileOK {
+		return usageError(tr("Copy changed", "Копия изменилась"))
 	}
 	return c.stage([]string{dst}, func() error {
 		return c.copyLocal(p.name, p.ref, description)
@@ -371,7 +371,7 @@ print(json.dumps([e.name for e in distribution(sys.argv[1]).entry_points if e.gr
 
 	for _, s := range names {
 		if !scriptName.MatchString(s) {
-			return nil, usageError("Недопустимое имя команды")
+			return nil, usageError(tr("Invalid command name", "Недопустимое имя команды"))
 		}
 	}
 	return names, nil

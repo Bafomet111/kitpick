@@ -36,7 +36,7 @@ func newMenu(c cli) *menu {
 // Restore the normal terminal before handing control to an interactive CLI command.
 func (c *cli) tui() error {
 	if !c.interactive || !terminal(os.Stdout) {
-		return usageError("Для kitpick tui нужен интерактивный терминал")
+		return usageError(tr("kitpick tui requires an interactive terminal", "Для kitpick tui нужен интерактивный терминал"))
 	}
 	m := newMenu(*c)
 	for {
@@ -52,7 +52,7 @@ func (c *cli) tui() error {
 		if err := run(args); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
-		fmt.Print("\nEnter · вернуться в kitpick ")
+		fmt.Print(tr("\nEnter · return to kitpick ", "\nEnter · вернуться в kitpick "))
 		if _, err := bufio.NewReader(os.Stdin).ReadString('\n'); err != nil {
 			return nil
 		}
@@ -128,7 +128,7 @@ func (m *menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if key == "left" || key == "shift+tab" {
 				step = -1
 			}
-			m.tab = panel((int(m.tab) + step + len(panels)) % len(panels))
+			m.tab = panel((int(m.tab) + step + int(panelCount)) % int(panelCount))
 			m.cursor, m.filter = 0, ""
 			m.editing = m.tab == searchPanel && m.query == ""
 			m.input = ""
@@ -172,7 +172,7 @@ func (m *menu) pageSize() int { return max(1, m.height-10) }
 
 func (m *menu) View() string {
 	if m.width < 38 || m.height < 12 {
-		return ansi.Truncate("Увеличьте окно · q выход", m.width, "")
+		return ansi.Truncate(tr("Enlarge window · q quit", "Увеличьте окно · q выход"), m.width, "")
 	}
 	accent := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("44"))
 	muted := lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
@@ -181,6 +181,7 @@ func (m *menu) View() string {
 	var lines []string
 	line := func(s string) { lines = append(lines, " "+ansi.Truncate(s, width, "…")) }
 	line(accent.Render("◆ kitpick") + "  " + muted.Render(buildVersion+" · "+platform))
+	panels := [panelCount]string{tr("Packages", "Пакеты"), tr("Search", "Поиск"), tr("Updates", "Обновления"), tr("History", "История")}
 	tabs := make([]string, len(panels))
 	for i, name := range panels {
 		if i == int(m.tab) {
@@ -190,9 +191,9 @@ func (m *menu) View() string {
 		}
 	}
 	line(strings.Join(tabs, " "))
-	label, query := "Фильтр", m.filter
+	label, query := tr("Filter", "Фильтр"), m.filter
 	if m.tab == searchPanel {
-		label, query = "Поиск", m.query
+		label, query = tr("Search", "Поиск"), m.query
 	}
 	if m.editing {
 		query = m.input + "▏"
@@ -209,11 +210,11 @@ func (m *menu) View() string {
 		}
 		return pad(a, nameWidth) + " " + pad(b, sourceWidth) + " " + clean(c)
 	}
-	source := "Источник"
+	source := tr("Source", "Источник")
 	if m.tab == historyPanel {
-		source = "Действие"
+		source = tr("Action", "Действие")
 	}
-	line(muted.Render("  " + columns("Название", source, "Подробности")))
+	line(muted.Render("  " + columns(tr("Name", "Название"), source, tr("Details", "Подробности"))))
 	size := m.pageSize()
 	start := max(0, min(m.cursor-size/2, len(m.visible)-size))
 	for i := start; i < min(start+size, len(m.visible)); i++ {
@@ -226,21 +227,21 @@ func (m *menu) View() string {
 		}
 	}
 	if len(m.visible) == 0 {
-		msg := "Ничего не найдено"
+		msg := tr("No matches found", "Ничего не найдено")
 		switch {
 		case m.loading:
-			msg = "Загрузка…"
+			msg = tr("Loading…", "Загрузка…")
 		case len(m.data.warnings) > 0:
-			msg = "Нет данных из доступных источников"
+			msg = tr("No data from available sources", "Нет данных из доступных источников")
 		case m.filter != "":
 		case m.tab == packagesPanel:
-			msg = "Реестр пуст · Tab для поиска пакетов"
+			msg = tr("Registry empty · Tab to search for packages", "Реестр пуст · Tab для поиска пакетов")
 		case m.tab == searchPanel && m.query == "":
-			msg = "Введите название и нажмите Enter"
+			msg = tr("Enter a name and press Enter", "Введите название и нажмите Enter")
 		case m.tab == updatesPanel:
-			msg = "Нет доступных обновлений"
+			msg = tr("No updates available", "Нет доступных обновлений")
 		case m.tab == historyPanel:
-			msg = "История пуста"
+			msg = tr("History is empty", "История пуста")
 		}
 		line(msg)
 	}
@@ -259,14 +260,19 @@ func (m *menu) View() string {
 	} else {
 		line(muted.Render(strings.Repeat("─", width)))
 	}
-	actions := [...]string{"Enter инфо · u обновить · d удалить", "Enter инфо · i установить", "Enter инфо · u обновить", "Сначала последние операции"}
+	actions := [panelCount]string{
+		tr("Enter info · u update · d remove", "Enter инфо · u обновить · d удалить"),
+		tr("Enter info · i install", "Enter инфо · i установить"),
+		tr("Enter info · u update", "Enter инфо · u обновить"),
+		tr("Latest actions first", "Сначала последние операции"),
+	}
 	if m.editing {
-		line(accent.Render("Enter применить · Esc отменить"))
-		line("Tab вкладки · Ctrl+U очистить · Ctrl+C выход")
+		line(accent.Render(tr("Enter apply · Esc cancel", "Enter применить · Esc отменить")))
+		line(tr("Tab switch tabs · Ctrl+U clear · Ctrl+C quit", "Tab вкладки · Ctrl+U очистить · Ctrl+C выход"))
 	} else {
 		line(accent.Render(actions[m.tab]))
-		line("Tab вкладки · ↑↓ выбор · / ввод · q выход")
-		line("r перечитать · D диагностика · S настройка")
+		line(tr("Tab switch tabs · ↑↓ select · / edit · q quit", "Tab вкладки · ↑↓ выбор · / ввод · q выход"))
+		line(tr("r refresh · D doctor · S setup", "r перечитать · D диагностика · S настройка"))
 	}
 	return strings.Join(lines, "\n")
 }

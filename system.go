@@ -164,7 +164,7 @@ func systemMatches(name string) ([]choice, error) {
 
 func systemInfo(k, name string) error {
 	if !localName.MatchString(name) {
-		return usageError("Укажите имя системного пакета")
+		return usageError(tr("Enter a system package name", "Укажите имя системного пакета"))
 	}
 	switch k {
 	case "apt":
@@ -182,7 +182,7 @@ func systemUpdate(k, name string) (string, error) {
 		return "", e
 	}
 	if pkgs[name] == "" {
-		return "", usageError("Пакет отсутствует · " + name)
+		return "", usageError(tr("Package missing · ", "Пакет отсутствует · ") + name)
 	}
 	var raw string
 	switch k {
@@ -253,7 +253,7 @@ func runSystem(args []string, k, name string, remove bool, previous string) erro
 		return e
 	}
 	if remove && pkgs[name] != "" || !remove && (pkgs[name] == "" || pkgs[name] == previous) {
-		return usageError("Менеджер не подтвердил изменение · " + name)
+		return usageError(tr("Package manager did not confirm the change · ", "Менеджер не подтвердил изменение · ") + name)
 	}
 	return nil
 }

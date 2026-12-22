@@ -13,9 +13,8 @@ const (
 	searchPanel
 	updatesPanel
 	historyPanel
+	panelCount
 )
-
-var panels = [...]string{"Пакеты", "Поиск", "Обновления", "История"}
 
 type menuRow struct{ name, source, detail string }
 type menuData struct {
@@ -37,7 +36,7 @@ func (c cli) loadPanel(tab panel, query string, data *menuData) error {
 			return nil
 		}
 		if strings.HasPrefix(query, "-") {
-			return usageError("Укажите поисковый запрос")
+			return usageError(tr("Enter a search query", "Укажите поисковый запрос"))
 		}
 		c.item = query
 		kinds, groups, errs := c.searchSources()
@@ -54,7 +53,7 @@ func (c cli) loadPanel(tab panel, query string, data *menuData) error {
 					}
 					detail := r.label
 					if r.installed {
-						detail += " · установлено"
+						detail += tr(" · installed", " · установлено")
 					}
 					if r.summary != "" {
 						detail += " · " + r.summary
@@ -67,7 +66,7 @@ func (c cli) loadPanel(tab panel, query string, data *menuData) error {
 	}
 	path := join(c.root, "state.db")
 	if info, e := os.Lstat(path); e == nil && !info.Mode().IsRegular() {
-		return usageError("Небезопасный путь базы данных")
+		return usageError(tr("Unsafe database path", "Небезопасный путь базы данных"))
 	}
 	db, err := connectDB(path, true)
 	if err != nil {
