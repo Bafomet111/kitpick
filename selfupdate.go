@@ -26,6 +26,7 @@ const repo = "Bafomet111/kitpick"
 var (
 	buildVersion = "dev"
 	buildDate    = "unknown"
+	brewBinary   = regexp.MustCompile(`/Cellar/kitpick/[^/]+/bin/kitpick$`)
 	releaseTag   = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 )
 
@@ -78,6 +79,10 @@ func releaseFile(client *http.Client, url string, limit int64) ([]byte, error) {
 }
 
 func (c *cli) updateBinary(client *http.Client, path, current string) error {
+	// selfUpdate resolves symlinks before passing the executable path here.
+	if brewBinary.MatchString(path) {
+		return errors.New(tr("Homebrew manages this installation. Run brew upgrade kitpick", "Этой установкой управляет Homebrew. Выполните brew upgrade kitpick"))
+	}
 	original, err := os.Lstat(path)
 	if err != nil {
 		return err

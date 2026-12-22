@@ -4,6 +4,7 @@
 
 **Find, install, and remove command-line tools from one terminal.**
 
+[![Homebrew tap](https://img.shields.io/badge/Homebrew-bafomet111%2Ftap-FBB040?style=flat-square&logo=homebrew&logoColor=white)](https://github.com/Bafomet111/homebrew-tap)
 ![Go 1.23+](https://img.shields.io/badge/Go-1.23%2B-007D9C?style=flat-square&logo=go&logoColor=white)
 ![Platform macOS and Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-334155?style=flat-square)
 ![SQLite](https://img.shields.io/badge/registry-SQLite-0F766E?style=flat-square&logo=sqlite)
@@ -16,9 +17,21 @@
 
 When a command belongs to a larger package, `kitpick remove` shows you the package it would remove before asking for confirmation.
 
+![Kitpick TUI demo with sample data showing package filtering and installation history](docs/kitpick-tui.gif)
+
 ## Installation
 
-Install or upgrade Kitpick on macOS or Linux (arm64 or amd64). The binary itself needs neither Go nor administrator privileges.
+Choose one installation method for macOS or Linux (arm64 or amd64). Both use prebuilt binaries.
+
+### Homebrew
+
+```sh
+brew install bafomet111/tap/kitpick
+```
+
+Run `kitpick tui` to open the menu or `kitpick setup` to configure optional tools. To upgrade, run `brew update && brew upgrade kitpick`. If you previously used the shell installer, check `type -a kitpick` to see which copy your shell runs.
+
+### Shell installer
 
 ```sh
 curl -fsSL https://github.com/Bafomet111/kitpick/releases/latest/download/install.sh | sh
@@ -35,7 +48,7 @@ To choose a mode, replace `| sh` in the command above with one of the following 
 
 If `~/.local/bin` is missing from your PATH, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile. To launch local copies and PyPI commands by name, also add `export PATH="$HOME/.kitpick/bin:$PATH"`. Open a new terminal after editing the profile.
 
-### Updating Kitpick
+### Updating a standalone installation
 
 ```sh
 kitpick version                # Show version, platform and UTC build time
@@ -59,7 +72,6 @@ Run `kitpick setup` to repeat the interactive check. Use `kitpick setup --full -
 
 Setup uses a detected Linux package manager or Homebrew for Python and Go. It skips components already present. Add `--yes` to approve the selected setup. Interactive package installs can also offer to set up a missing manager. In scripts, run setup separately before `kitpick install --yes`.
 
-> [!NOTE]
 ## Language
 
 Kitpick uses Russian for Russian locales and English otherwise. It checks the first non-empty value of `LC_ALL`, `LC_MESSAGES`, and `LANG`, in that order. Override the language for one command with `--lang en` or `--lang ru`.
@@ -223,4 +235,6 @@ go build -o dist/kitpick .
 Open [Actions → Build kitpick](../../actions/workflows/build.yml), click **Run workflow**, and select a branch. Pushes, tags, and pull requests do not start builds.
 
 - Leave **Release version** blank to test and build all four platforms. Download the archives from the workflow run.
-- Enter a version such as `v1.1.0` to also publish the archives, `SHA256SUMS`, and `install.sh` to GitHub Releases after all checks pass. The workflow creates the tag on the selected commit if needed.
+- Enter a version such as `v1.2.1` to also publish the archives, `SHA256SUMS`, and `install.sh` to GitHub Releases after all checks pass. The workflow creates the tag on the selected commit if needed.
+
+Releases from `main` also update the [Homebrew formula](https://github.com/Bafomet111/homebrew-tap/blob/main/Formula/kitpick.rb) using the published checksums. The `homebrew` job uses the `HOMEBREW_TAP_TOKEN` repository secret with Contents read/write access to the tap.
