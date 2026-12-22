@@ -32,6 +32,27 @@ func TestSelfUpdateArgs(t *testing.T) {
 	}
 }
 
+func TestSelfUpdateHomebrew(t *testing.T) {
+	for _, path := range []string{
+		"/opt/homebrew/Cellar/kitpick/1.2.0/bin/kitpick",
+		"/home/linuxbrew/.linuxbrew/Cellar/kitpick/1.2.0_1/bin/kitpick",
+		"/usr/local/Cellar/kitpick/1.2.0/bin/kitpick",
+	} {
+		for _, opts := range []options{{yes: true}, {dry: true}} {
+			c := cli{options: opts}
+			err := c.updateBinary(nil, path, "v1.2.0")
+			if err == nil || !strings.Contains(err.Error(), "brew upgrade kitpick") {
+				t.Fatalf("%s: %v", path, err)
+			}
+		}
+	}
+	for _, path := range []string{"/opt/homebrew/bin/kitpick", "/tmp/Cellar/other/1/bin/kitpick", "/home/user/.local/bin/kitpick"} {
+		if brewBinary.MatchString(path) {
+			t.Errorf("unexpected Homebrew match for %s", path)
+		}
+	}
+}
+
 func TestSelfUpdate(t *testing.T) {
 	const tag = "v1.10.0"
 	for _, tc := range []struct {
