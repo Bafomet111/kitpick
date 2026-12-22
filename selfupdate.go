@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -47,7 +48,7 @@ func newerRelease(tag, current string) bool {
 
 func (c *cli) selfUpdate() error {
 	if buildVersion == "dev" {
-		return usageError("Самообновление доступно только для релизных сборок kitpick")
+		return usageError(tr("Self-update is only available in release builds of kitpick", "Самообновление доступно только для релизных сборок kitpick"))
 	}
 	path, err := os.Executable()
 	if err != nil {
@@ -71,7 +72,7 @@ func releaseFile(client *http.Client, url string, limit int64) ([]byte, error) {
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if int64(len(data)) > limit {
-		return nil, fmt.Errorf("Превышен размер файла %s", url)
+		return nil, fmt.Errorf(tr("File exceeds size limit · %s", "Превышен размер файла %s"), url)
 	}
 	return data, err
 }
@@ -82,7 +83,7 @@ func (c *cli) updateBinary(client *http.Client, path, current string) error {
 		return err
 	}
 	if !original.Mode().IsRegular() {
-		return fmt.Errorf("Ожидается обычный файл %s", path)
+		return fmt.Errorf(tr("Expected a regular file · %s", "Ожидается обычный файл %s"), path)
 	}
 	metadata, err := releaseFile(client, "https://api.github.com/repos/"+repo+"/releases/latest", 1<<20)
 	if err != nil {
@@ -96,17 +97,17 @@ func (c *cli) updateBinary(client *http.Client, path, current string) error {
 	}
 	tag := release.Tag
 	if !releaseTag.MatchString(tag) || !releaseTag.MatchString(current) {
-		return fmt.Errorf("Ожидается версия kitpick вида v1.2.3")
+		return errors.New(tr("Expected a kitpick version like v1.2.3", "Ожидается версия kitpick вида v1.2.3"))
 	}
 	if !newerRelease(tag, current) {
-		fmt.Printf("kitpick %s · обновлений нет\n", current)
+		fmt.Printf(tr("kitpick %s · up to date\n", "kitpick %s · обновлений нет\n"), current)
 		return nil
 	}
 	fmt.Printf("kitpick %s → %s · %s\n", current, tag, path)
 	if c.dry {
 		return nil
 	}
-	ok, err := c.confirm("Обновить kitpick")
+	ok, err := c.confirm(tr("Update kitpick", "Обновить kitpick"))
 	if err != nil || !ok {
 		return err
 	}
@@ -123,7 +124,7 @@ func (c *cli) updateBinary(client *http.Client, path, current string) error {
 	}
 	expected := fmt.Sprintf("%x  %s", sha256.Sum256(archive), name)
 	if !strings.Contains("\n"+string(sums)+"\n", "\n"+expected+"\n") {
-		return fmt.Errorf("Не удалось подтвердить SHA-256 для %s", name)
+		return fmt.Errorf(tr("Could not verify SHA-256 for %s", "Не удалось подтвердить SHA-256 для %s"), name)
 	}
 
 	dir, err := os.MkdirTemp(filepath.Dir(path), ".kitpick-update-*")
@@ -139,18 +140,18 @@ func (c *cli) updateBinary(client *http.Client, path, current string) error {
 	defer cancel()
 	output, err := exec.CommandContext(ctx, candidate, "--version").Output()
 	if err != nil {
-		return fmt.Errorf("Не удалось запустить новый kitpick: %w", err)
+		return fmt.Errorf(tr("Could not start the new kitpick: %w", "Не удалось запустить новый kitpick: %w"), err)
 	}
 	if !strings.HasPrefix(string(output), versionLine(tag)+" ") {
-		return fmt.Errorf("Версия или платформа kitpick не совпадает с релизом")
+		return errors.New(tr("Kitpick version or platform does not match the release", "Версия или платформа kitpick не совпадает с релизом"))
 	}
 	if latest, err := os.Lstat(path); err != nil || !os.SameFile(original, latest) {
-		return fmt.Errorf("Файл %s изменился во время обновления", path)
+		return fmt.Errorf(tr("File %s changed during the update", "Файл %s изменился во время обновления"), path)
 	}
 	if err = os.Rename(candidate, path); err != nil {
 		return err
 	}
-	fmt.Println("Установлен kitpick", tag)
+	fmt.Println(tr("Installed kitpick", "Установлен kitpick"), tag)
 	return nil
 }
 
@@ -160,19 +161,19 @@ func unpackKitpick(data []byte, path string) error {
 		return err
 	}
 	defer gz.Close()
-	tr := tar.NewReader(gz)
-	header, err := tr.Next()
+	archiveReader := tar.NewReader(gz)
+	header, err := archiveReader.Next()
 	if err != nil {
 		return err
 	}
 	if header.Name != "kitpick" || header.Typeflag != tar.TypeReg || header.Size <= 0 || header.Size > 128<<20 {
-		return fmt.Errorf("Некорректный архив kitpick")
+		return errors.New(tr("Invalid kitpick archive", "Некорректный архив kitpick"))
 	}
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0755)
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(file, tr)
+	_, err = io.Copy(file, archiveReader)
 	closeErr := file.Close()
 	if err != nil {
 		return err
@@ -180,13 +181,13 @@ func unpackKitpick(data []byte, path string) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	if _, err = tr.Next(); err != io.EOF {
-		return fmt.Errorf("Ожидается архив с одним файлом kitpick")
+	if _, err = archiveReader.Next(); err != io.EOF {
+		return errors.New(tr("Expected an archive containing only the kitpick binary", "Ожидается архив с одним файлом kitpick"))
 	}
 	// Read through the gzip trailer to validate its checksum, allowing tar padding.
 	n, err := io.Copy(io.Discard, io.LimitReader(gz, 1<<20))
 	if n == 1<<20 {
-		return fmt.Errorf("Лишние данные в архиве kitpick")
+		return errors.New(tr("Extra data in kitpick archive", "Лишние данные в архиве kitpick"))
 	}
 	return err
 }

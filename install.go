@@ -20,28 +20,55 @@ func digest(path string) (string, error) {
 	return fmt.Sprintf("%x", h.Sum(nil)), e
 }
 
-func status(path, expected string) string {
+type fileStatus string
+
+const (
+	fileOK            fileStatus = "ok"
+	fileMissing       fileStatus = "missing"
+	fileInaccessible  fileStatus = "inaccessible"
+	fileSymlink       fileStatus = "replaced by a symlink"
+	fileModified      fileStatus = "modified"
+	fileNotExecutable fileStatus = "not executable"
+)
+
+func (s fileStatus) String() string {
+	switch s {
+	case fileMissing:
+		return tr("missing", "отсутствует")
+	case fileInaccessible:
+		return tr("inaccessible", "недоступен")
+	case fileSymlink:
+		return tr("replaced by a symlink", "подменён")
+	case fileModified:
+		return tr("modified", "изменён")
+	case fileNotExecutable:
+		return tr("not executable", "нет прав на запуск")
+	}
+	return string(s)
+}
+
+func status(path, expected string) fileStatus {
 	f, e := os.Lstat(path)
 	if os.IsNotExist(e) {
-		return "отсутствует"
+		return fileMissing
 	}
 	if e != nil {
-		return "недоступен"
+		return fileInaccessible
 	}
 	if f.Mode()&os.ModeSymlink != 0 {
-		return "подменён"
+		return fileSymlink
 	}
 	if !f.Mode().IsRegular() {
-		return "изменён"
+		return fileModified
 	}
 	sum, e := digest(path)
 	if e != nil || sum != expected {
-		return "изменён"
+		return fileModified
 	}
 	if !executable(path) {
-		return "нет прав на запуск"
+		return fileNotExecutable
 	}
-	return "ok"
+	return fileOK
 }
 
 const packagesSQL = "SELECT name,kind,ref,origin FROM packages LEFT JOIN origins USING(name)"
@@ -53,7 +80,7 @@ func (c *cli) list() error {
 	}
 	for _, r := range apps {
 		if matches(r[0], c.item) && localName.MatchString(r[0]) {
-			fmt.Println(details(title(r[0]), status(join(c.bin, r[0]), r[2]), r[1]))
+			fmt.Println(details(title(r[0]), status(join(c.bin, r[0]), r[2]).String(), r[1]))
 		}
 	}
 	pkgs, e := c.db.query(packagesSQL + " ORDER BY name")
@@ -75,7 +102,7 @@ func (c *cli) list() error {
 func (c *cli) local(name string, row []string) error {
 	dst := join(c.bin, name)
 	if c.cmd == "info" {
-		fmt.Printf("Путь · %s\nИсточник · %s\nSHA256: %s\nСтатус · %s\n", dst, row[0], row[1], status(dst, row[1]))
+		fmt.Printf(tr("Path · %s\nSource · %s\nSHA256: %s\nStatus · %s\n", "Путь · %s\nИсточник · %s\nSHA256: %s\nСтатус · %s\n"), dst, row[0], row[1], status(dst, row[1]))
 		return nil
 	}
 	path, e := filepath.Abs(c.item)
@@ -87,12 +114,12 @@ func (c *cli) local(name string, row []string) error {
 		return e
 	}
 	if !executable(path) {
-		return usageError("Требуется исполняемый файл")
+		return usageError(tr("Expected an executable file", "Требуется исполняемый файл"))
 	}
 	if row != nil || exists(dst) {
-		return usageError("Уже существует " + dst)
+		return usageError(tr("Already exists · ", "Уже существует ") + dst)
 	}
-	fmt.Println("Копирование ·", path, "→", dst)
+	fmt.Println(tr("Copying ·", "Копирование ·"), path, "→", dst)
 	if e = c.approveInstall(); e != nil || c.dry {
 		return e
 	}
@@ -127,7 +154,7 @@ func (c *cli) copyLocal(name, path, expected string) error {
 	action := "install"
 	if expected != "" {
 		if expected != path+" · SHA256 "+sum {
-			return usageError("Источник изменился")
+			return usageError(tr("Source changed", "Источник изменился"))
 		}
 		action = "local update"
 	}
@@ -142,7 +169,7 @@ func (c *cli) copyLocal(name, path, expected string) error {
 		os.Remove(dst)
 		return e
 	}
-	fmt.Println("Установлено", dst)
+	fmt.Println(tr("Installed", "Установлено"), dst)
 	return nil
 }
 
@@ -152,11 +179,11 @@ func (c *cli) installOrInfo() error {
 	if local {
 		name = first(c.name, filepath.Base(name))
 		if c.owner != "" || !localName.MatchString(name) {
-			return usageError("Недопустимое имя файла или --owner")
+			return usageError(tr("Invalid filename or --owner", "Недопустимое имя файла или --owner"))
 		}
 	}
 	if !valid.MatchString(name) {
-		return usageError("Недопустимое имя пакета")
+		return usageError(tr("Invalid package name", "Недопустимое имя пакета"))
 	}
 	if c.cmd == "install" && !c.dry {
 		lock, e := c.lock(name)
@@ -185,33 +212,33 @@ func (c *cli) installOrInfo() error {
 	}
 	if !local && len(apps) == 0 && saved.kind == "" && (c.source == "" || c.source == "pip") && len(aliases) > 0 {
 		if len(aliases) > 1 {
-			return usageError("Укажите точное имя из list")
+			return usageError(tr("Use the exact name from kitpick list", "Укажите точное имя из list"))
 		}
 		name = aliases[0]
 		saved.kind = "pip"
 	}
 	if local || len(apps) > 0 {
 		if saved.kind != "" || !local && (c.cmd == "install" || c.source != "") {
-			return usageError("Имя занято другим источником")
+			return usageError(tr("Name already used by another source", "Имя занято другим источником"))
 		}
 		var row []string
 		if len(apps) > 0 {
 			row = apps[0]
 		}
 		if !localName.MatchString(name) {
-			return usageError("Недопустимое имя файла")
+			return usageError(tr("Invalid filename", "Недопустимое имя файла"))
 		}
 		return c.local(name, row)
 	}
 	if c.cmd == "install" && c.source == "" && saved.kind != "" {
-		fmt.Printf("Сохранённый источник · %s · %s\nВсе источники → kitpick search %s\nОбновление → kitpick update %s\n", saved.kind, first(saved.ref, name), name, name)
+		fmt.Printf(tr("Saved source · %s · %s\nAll sources → kitpick search %s\nUpdate → kitpick update %s\n", "Сохранённый источник · %s · %s\nВсе источники → kitpick search %s\nОбновление → kitpick update %s\n"), saved.kind, first(saved.ref, name), name, name)
 	}
 	kind := c.source
 	if kind == "" || kind == "brew" {
 		kind = first(saved.kind, kind)
 	}
 	if saved.kind != "" && kind != saved.kind && !(saved.kind == "auto" && (kind == "formula" || kind == "cask")) || (kind == "pip" || kind == "pdtm" || systemKind(kind)) && (c.source == "brew" || c.owner != "") {
-		return usageError("Имя занято другим источником")
+		return usageError(tr("Name already used by another source", "Имя занято другим источником"))
 	}
 	if c.cmd == "install" {
 		manager := kind
@@ -253,7 +280,7 @@ func (c *cli) installOrInfo() error {
 				return e
 			}
 			if len(opts) == 0 {
-				return usageError("Пакет Homebrew не найден")
+				return usageError(tr("Homebrew package not found", "Пакет Homebrew не найден"))
 			}
 			return nil
 		}
@@ -269,7 +296,7 @@ func (c *cli) installOrInfo() error {
 	switch opt.kind {
 	case "apt", "dnf", "pacman":
 		if !localName.MatchString(name) || systemPath(opt.kind) == "" {
-			return usageError("Проверьте имя пакета и установку " + opt.kind)
+			return usageError(tr("Check the package name and installation of ", "Проверьте имя пакета и установку ") + opt.kind)
 		}
 		if kind != "" {
 			names, err := systemNames(opt.kind, name, true)
@@ -277,20 +304,20 @@ func (c *cli) installOrInfo() error {
 				return err
 			}
 			if len(names) == 0 {
-				return usageError("Пакет не найден · " + name)
+				return usageError(tr("Package not found · ", "Пакет не найден · ") + name)
 			}
 		}
 		args = c.systemCommand(opt.kind, "install", name)
-		fmt.Println("Команда ·", strings.Join(args, " "))
+		fmt.Println(tr("Command ·", "Команда ·"), strings.Join(args, " "))
 	case "pip":
 		return c.python(name, saved.kind == "pip")
 	case "pdtm":
 		if !localName.MatchString(name) || binary("pdtm") == "" {
-			return usageError("Проверьте имя проекта и установку PDTM")
+			return usageError(tr("Check the project name and PDTM installation", "Проверьте имя проекта и установку PDTM"))
 		}
-		fmt.Println("Команда ·", binary("pdtm"), "-i", name)
+		fmt.Println(tr("Command ·", "Команда ·"), binary("pdtm"), "-i", name)
 	default:
-		fmt.Println("Выбрано ·", title(opt.ref))
+		fmt.Println(tr("Selected ·", "Выбрано ·"), title(opt.ref))
 	}
 	if e = c.approveInstall(); e != nil || c.dry {
 		return e
@@ -318,19 +345,19 @@ func (c *cli) approveInstall() error {
 	if c.dry {
 		return nil
 	}
-	ok, e := c.confirm("Установить")
+	ok, e := c.confirm(tr("Install", "Установить"))
 	if e != nil {
 		return e
 	}
 	if !ok {
-		return usageError("Установка отменена")
+		return usageError(tr("Installation cancelled", "Установка отменена"))
 	}
 	return nil
 }
 
 func (c *cli) envPath(name string) (string, error) {
 	if !pyName.MatchString(name) {
-		return "", usageError("Укажите имя проекта PyPI")
+		return "", usageError(tr("Enter a PyPI project name", "Укажите имя проекта PyPI"))
 	}
 	dir := join(c.root, "venvs")
 	env := join(dir, name)
@@ -338,7 +365,7 @@ func (c *cli) envPath(name string) (string, error) {
 		if exists(p) {
 			f, e := os.Lstat(p)
 			if e != nil || !f.IsDir() {
-				return "", usageError("Небезопасный путь окружения")
+				return "", usageError(tr("Unsafe environment path", "Небезопасный путь окружения"))
 			}
 		}
 	}
@@ -353,7 +380,7 @@ func (c *cli) python(name string, managed bool) error {
 			return e
 		}
 		if len(rows) > 0 {
-			return usageError("Имя уже занято")
+			return usageError(tr("Name already in use", "Имя уже занято"))
 		}
 	}
 	env, e := c.envPath(name)
@@ -370,13 +397,13 @@ func (c *cli) python(name string, managed bool) error {
 			return e
 		}
 		if v == "" {
-			return usageError("Нет такого проекта PyPI")
+			return usageError(tr("PyPI project not found", "Нет такого проекта PyPI"))
 		}
 		fmt.Println(title(name), "[pip]", v, s)
 		return nil
 	}
 	if managed || exists(env) {
-		return usageError("Окружение уже существует")
+		return usageError(tr("Environment already exists", "Окружение уже существует"))
 	}
 	fmt.Printf("https://pypi.org/project/%s/ → %s\n", name, env)
 	if e = c.approveInstall(); e != nil || c.dry {
@@ -424,6 +451,6 @@ func (c *cli) python(name string, managed bool) error {
 		return e
 	}
 	done = true
-	fmt.Println("Команды ·", first(strings.Join(names, ", "), "нет, установлена библиотека"))
+	fmt.Println(tr("Commands ·", "Команды ·"), first(strings.Join(names, ", "), tr("none, installed as a library", "нет, установлена библиотека")))
 	return nil
 }

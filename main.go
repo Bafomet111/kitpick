@@ -15,33 +15,6 @@ import (
 	"syscall"
 )
 
-const help = `kitpick · управление программами
-
-  tui                                              Интерактивное меню с установленными пакетами
-  tui search [ЗАПРОС]                              Открыть поиск в меню
-  tui updates                                      Открыть доступные обновления
-  tui history                                      Открыть историю операций
-  version, --version                               Версия, платформа и дата сборки
-  self-update [--dry-run] [--yes]                  Обновить сам kitpick из GitHub Releases
-  setup [--brew|--pip|--pdtm|--full]               Проверить и установить компоненты
-  install ИМЯ|ПУТЬ [--name ИМЯ] [--owner ВЛАДЕЛЕЦ]  Установить пакет или скопировать файл
-  search ЗАПРОС [ИСТОЧНИК]                         Найти пакет (PyPI по точному имени)
-  info ИМЯ                                         Сведения о пакете
-  remove ИМЯ [--local]                             Найти источник и подтвердить удаление
-  list [ФИЛЬТР] [ИСТОЧНИК]                         Показать установленные программы
-  doctor                                           Проверить реестр, PATH и установки
-  outdated [ИМЯ]                                   Показать доступные обновления
-  update [ИМЯ] [--dry-run] [--yes]                 Обновить одну или все зарегистрированные программы
-  discover                                         Исполняемые файлы в PATH
-  history                                          История операций
-  pdtm                                             Версия и каталог PDTM
-
-Для search, install, info, remove и list доступны --brew, --pdtm, --apt, --dnf и --pacman.
-Для search, install, info и remove также доступен --pip. Для install, info и remove — --formula и --cask.
-Для удаления системного пакета вне реестра явно укажите менеджер.
-Для setup, install, update, self-update и remove доступны --dry-run (план) и --yes (подтверждение).
-`
-
 type usageError string
 
 func (e usageError) Error() string { return string(e) }
@@ -68,9 +41,9 @@ func parse(args []string) (options, error) {
 	allowed, ok := map[string]string{"tui": "", "version": "", "self-update": "", "setup": "brew pip pdtm full", "list": "brew pdtm", "search": "brew pip pdtm", "info": "brew formula cask pip pdtm", "install": "brew formula cask pip pdtm", "remove": "brew formula cask pip pdtm local", "pdtm": "", "history": "", "discover": "", "doctor": "", "update": "", "outdated": ""}[o.cmd]
 	if !ok {
 		if o.cmd == "inatall" {
-			return o, usageError("Неизвестная команда inatall. Возможно, вы имели в виду install.")
+			return o, usageError(tr("Unknown command inatall. Did you mean install?", "Неизвестная команда inatall. Возможно, вы имели в виду install."))
 		}
-		return o, usageError(help)
+		return o, usageError(helpText())
 	}
 	if allowed != "" && o.cmd != "setup" {
 		allowed += " " + strings.Join(systemKinds, " ")
@@ -95,12 +68,12 @@ func parse(args []string) (options, error) {
 			if !eq {
 				i++
 				if i >= len(args) || strings.HasPrefix(args[i], "-") {
-					return o, usageError("Ожидается значение " + flag)
+					return o, usageError(tr("Expected a value for ", "Ожидается значение ") + flag)
 				}
 				v = args[i]
 			}
 			if strings.TrimSpace(v) == "" {
-				return o, usageError("Пустое значение " + flag)
+				return o, usageError(tr("Empty value for ", "Пустое значение ") + flag)
 			}
 			if flag == "--name" {
 				o.name = v
@@ -124,7 +97,7 @@ func parse(args []string) (options, error) {
 			o.source = s
 			continue
 		}
-		return o, usageError("Недопустимый параметр " + a)
+		return o, usageError(tr("Invalid option ", "Недопустимый параметр ") + a)
 	}
 	if o.cmd == "tui" && len(items) > 0 {
 		switch items[0] {
@@ -135,15 +108,15 @@ func parse(args []string) (options, error) {
 		case "history":
 			o.tab = historyPanel
 		default:
-			return o, usageError("Доступные вкладки kitpick tui: search, updates, history")
+			return o, usageError(tr("Available kitpick tui tabs: search, updates, history", "Доступные вкладки kitpick tui: search, updates, history"))
 		}
 		if len(items) > 1 {
 			if o.tab != searchPanel || len(items) != 2 {
-				return o, usageError("Только tui search принимает один поисковый запрос")
+				return o, usageError(tr("Only tui search accepts a single query", "Только tui search принимает один поисковый запрос"))
 			}
 			o.item = strings.TrimSpace(items[1])
 			if o.item == "" || strings.HasPrefix(o.item, "-") {
-				return o, usageError("Укажите поисковый запрос")
+				return o, usageError(tr("Enter a search query", "Укажите поисковый запрос"))
 			}
 		}
 		return o, nil
@@ -151,21 +124,21 @@ func parse(args []string) (options, error) {
 	optional := o.cmd == "list" || o.cmd == "update" || o.cmd == "outdated"
 	if o.cmd == "setup" {
 		if len(items) > 0 {
-			return o, usageError(help)
+			return o, usageError(helpText())
 		}
 		return o, nil
 	}
 	if len(items) > 1 || !optional && (len(items) == 1) != (allowed != "") {
-		return o, usageError(help)
+		return o, usageError(helpText())
 	}
 	if len(items) > 0 {
 		o.item = items[0]
 		if o.item == "" {
-			return o, usageError("Пустое имя")
+			return o, usageError(tr("Empty name", "Пустое имя"))
 		}
 	}
 	if o.name != "" && o.source != "" || o.owner != "" && (o.source == "pip" || o.source == "pdtm" || systemKind(o.source)) {
-		return o, usageError("Несовместимые параметры")
+		return o, usageError(tr("Incompatible options", "Несовместимые параметры"))
 	}
 	return o, nil
 }
@@ -208,7 +181,7 @@ func directory(path string) error {
 		return e
 	}
 	if !f.IsDir() {
-		return usageError("Небезопасный каталог " + path)
+		return usageError(tr("Unsafe directory ", "Небезопасный каталог ") + path)
 	}
 	return nil
 }
@@ -235,7 +208,7 @@ func (c *cli) confirm(prompt string) (bool, error) {
 		return true, nil
 	}
 	if !c.interactive {
-		return false, usageError("Требуется подтверждение. В сценариях используйте --yes")
+		return false, usageError(tr("Confirmation required. Use --yes in scripts", "Требуется подтверждение. В сценариях используйте --yes"))
 	}
 	switch c.answer(prompt + "? [y/N] ") {
 	case "да", "д", "yes", "y":
@@ -246,7 +219,7 @@ func (c *cli) confirm(prompt string) (bool, error) {
 
 func (c *cli) choose(labels []string) (int, error) {
 	if len(labels) == 0 {
-		return -1, usageError("Нет совпадений")
+		return -1, usageError(tr("No matches", "Нет совпадений"))
 	}
 	if len(labels) == 1 {
 		return 0, nil
@@ -258,9 +231,9 @@ func (c *cli) choose(labels []string) (int, error) {
 		return -1, nil
 	}
 	if !c.interactive {
-		return -1, usageError("Несколько совпадений. Уточните источник или имя пакета")
+		return -1, usageError(tr("Multiple matches. Specify the source or package name", "Несколько совпадений. Уточните источник или имя пакета"))
 	}
-	n, e := strconv.Atoi(c.answer("Номер пакета (Enter отменяет) · "))
+	n, e := strconv.Atoi(c.answer(tr("Package number (Enter to cancel) · ", "Номер пакета (Enter отменяет) · ")))
 	if e != nil || n < 1 || n > len(labels) {
 		return -1, nil
 	}
@@ -278,7 +251,7 @@ func (c *cli) lock(name string) (*os.File, error) {
 	}
 	if e = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); e != nil {
 		f.Close()
-		return nil, usageError("Для этого имени уже выполняется операция")
+		return nil, usageError(tr("An operation is already in progress for this name", "Для этого имени уже выполняется операция"))
 	}
 	return f, nil
 }
@@ -292,7 +265,7 @@ func (c *cli) run() error {
 	case "setup":
 		return c.setupComponents()
 	case "help":
-		fmt.Print(help)
+		fmt.Print(helpText())
 		return nil
 	case "search":
 		return c.search()
@@ -358,7 +331,7 @@ func (c *cli) run() error {
 	}
 	path := join(c.root, "state.db")
 	if f, e := os.Lstat(path); e == nil && !f.Mode().IsRegular() {
-		return usageError("Небезопасный путь базы данных")
+		return usageError(tr("Unsafe database path", "Небезопасный путь базы данных"))
 	}
 	db, e := connectDB(path, readonly)
 	if e != nil {
@@ -405,7 +378,11 @@ func run(args []string) error {
 }
 
 func main() {
-	if e := run(os.Args[1:]); e != nil {
+	args, e := globalOptions(os.Args[1:])
+	if e == nil {
+		e = run(args)
+	}
+	if e != nil {
 		fmt.Fprintln(os.Stderr, e)
 		var exit *exec.ExitError
 		var usage usageError
