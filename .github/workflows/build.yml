@@ -98,3 +98,40 @@ jobs:
           sha256sum kitpick-{linux,darwin}-{amd64,arm64}.tar.gz > SHA256SUMS
           gh release create "$VERSION" --target "$GITHUB_SHA" --generate-notes \
             ../install.sh SHA256SUMS kitpick-*.tar.gz
+
+  homebrew:
+    if: github.ref == 'refs/heads/main' && inputs.version != ''
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download published checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: gh release download "$VERSION" --pattern SHA256SUMS --dir "$RUNNER_TEMP"
+      - name: Check out Homebrew tap
+        uses: actions/checkout@v4
+        with:
+          repository: Bafomet111/homebrew-tap
+          ref: main
+          path: tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      - name: Update Kitpick formula
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 .github/homebrew.py "$VERSION" "$RUNNER_TEMP/SHA256SUMS" tap/Formula/kitpick.rb
+          ruby -c tap/Formula/kitpick.rb
+          cd tap
+          git add Formula/kitpick.rb
+          if git diff --cached --quiet; then
+            echo "Formula already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update Kitpick to $VERSION"
+          git push origin HEAD:main
