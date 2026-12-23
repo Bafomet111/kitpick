@@ -22,7 +22,7 @@ When a command belongs to a larger package, `kitpick remove` shows you the packa
 
 ## Installation
 
-Choose one installation method for macOS or Linux (arm64 or amd64). Homebrew, APT and the shell installer use prebuilt binaries. Go builds Kitpick from source.
+Choose one installation method for macOS or Linux (arm64 or amd64). Homebrew and the shell installer use prebuilt binaries. Go builds Kitpick from source.
 
 ### Homebrew
 
@@ -42,10 +42,6 @@ kitpick --version
 ```
 
 Add the directory printed by `go env GOBIN` to your PATH. If it is empty, use `$(go env GOPATH)/bin` (usually `~/go/bin`). Run `kitpick self-update` to repeat the Go installation in the current executable’s directory. Use `--dry-run` to preview the command or `--yes` to skip confirmation. This requires the same build tools as installation. Go builds show `unknown` for the build time. For older versions that report `dev`, repeat the install command once after the new release.
-
-### APT
-
-Available after the first signed release for Linux amd64 and arm64. Follow the [repository setup instructions](docs/apt.ru.md#install) once, then use `sudo apt update && sudo apt install kitpick`. Upgrade with `sudo apt update && sudo apt install --only-upgrade kitpick`. APT manages the binary in `/usr/bin`. Check `type -a kitpick` if you previously used another installer.
 
 ### Shell installer
 
