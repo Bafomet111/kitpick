@@ -25,12 +25,11 @@ const platform = runtime.GOOS + "-" + runtime.GOARCH
 const repo = "Bafomet111/kitpick"
 
 var (
-	buildVersion   = "dev"
-	buildDate      = "unknown"
-	packageManager = ""
-	moduleVersion  = installedModuleVersion(debug.ReadBuildInfo())
-	brewBinary     = regexp.MustCompile(`/Cellar/kitpick/[^/]+/bin/kitpick$`)
-	releaseTag     = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
+	buildVersion  = "dev"
+	buildDate     = "unknown"
+	moduleVersion = installedModuleVersion(debug.ReadBuildInfo())
+	brewBinary    = regexp.MustCompile(`/Cellar/kitpick/[^/]+/bin/kitpick$`)
+	releaseTag    = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 )
 
 // Local builds can have a VCS-derived version but lack a module checksum.
@@ -66,9 +65,6 @@ func newerRelease(tag, current string) bool {
 }
 
 func (c *cli) selfUpdate() error {
-	if packageManager == "apt" {
-		return usageError(tr("Update kitpick with sudo apt update && sudo apt install --only-upgrade kitpick", "Для обновления выполните sudo apt update && sudo apt install --only-upgrade kitpick"))
-	}
 	if buildVersion == "dev" {
 		if moduleVersion != "" {
 			path, err := os.Executable()

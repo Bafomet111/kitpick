@@ -43,7 +43,7 @@ jobs:
           go-version: stable
           cache: false
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev dpkg-dev
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
       - run: go vet ./...
       - run: go test -race ./...
       - name: Build and verify
@@ -56,20 +56,6 @@ jobs:
           test "$(./kitpick --version)" = "kitpick $VERSION ${{ matrix.platform }} $built"
           ./kitpick --help
           COPYFILE_DISABLE=1 tar -czf kitpick-${{ matrix.platform }}.tar.gz kitpick
-      - name: Build and verify Debian package
-        if: runner.os == 'Linux'
-        env:
-          VERSION: ${{ inputs.version || 'v0.0.0' }}
-        run: |
-          built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          go build -trimpath -ldflags="-s -w -X main.buildVersion=$VERSION -X main.buildDate=$built -X main.packageManager=apt" -o kitpick-apt .
-          bash .github/deb.sh
-          sudo apt-get install -y ./kitpick_*.deb
-          test "$(/usr/bin/kitpick --version)" = "kitpick $VERSION ${{ matrix.platform }} $built"
-          /usr/bin/kitpick --help
-          if /usr/bin/kitpick self-update --dry-run > result 2>&1; then exit 1; fi
-          grep -F 'sudo apt update' result
-          sudo apt-get remove -y kitpick
       - name: Test installation
         run: |
           shasum -a 256 kitpick-*.tar.gz > SHA256SUMS
@@ -79,9 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: kitpick-${{ matrix.platform }}
-          path: |
-            kitpick-${{ matrix.platform }}.tar.gz
-            kitpick_*.deb
+          path: kitpick-${{ matrix.platform }}.tar.gz
 
   release:
     if: inputs.version != ''
@@ -111,9 +95,9 @@ jobs:
               exit 1
             }
           fi
-          sha256sum kitpick-{linux,darwin}-{amd64,arm64}.tar.gz "kitpick_${VERSION#v}-1_"{amd64,arm64}.deb > SHA256SUMS
+          sha256sum kitpick-{linux,darwin}-{amd64,arm64}.tar.gz > SHA256SUMS
           gh release create "$VERSION" --target "$GITHUB_SHA" --generate-notes \
-            ../install.sh SHA256SUMS kitpick-*.tar.gz kitpick_*.deb
+            ../install.sh SHA256SUMS kitpick-*.tar.gz
 
   homebrew:
     if: github.ref == 'refs/heads/main' && inputs.version != ''
@@ -151,10 +135,3 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Update Kitpick to $VERSION"
           git push origin HEAD:main
-
-  apt:
-    if: github.ref == 'refs/heads/main' && inputs.version != ''
-    needs: release
-    permissions:
-      contents: read
-    uses: ./.github/workflows/apt.yml
