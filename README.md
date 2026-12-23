@@ -22,7 +22,7 @@ When a command belongs to a larger package, `kitpick remove` shows you the packa
 
 ## Installation
 
-Choose one installation method for macOS or Linux (arm64 or amd64). Both use prebuilt binaries.
+Choose one installation method for macOS or Linux (arm64 or amd64). Homebrew, APT and the shell installer use prebuilt binaries. Go builds Kitpick from source.
 
 ### Homebrew
 
@@ -31,6 +31,21 @@ brew install bafomet111/tap/kitpick
 ```
 
 Run `kitpick tui` to open the menu or `kitpick setup` to configure optional tools. To upgrade, run `brew update && brew upgrade kitpick`. If you previously used the shell installer, check `type -a kitpick` to see which copy your shell runs.
+
+### Go install
+
+Requires Go 1.23+, a C compiler and SQLite development headers for cgo. On macOS, install the Command Line Tools with `xcode-select --install`. On Debian or Ubuntu, install `build-essential` and `libsqlite3-dev` alongside Go.
+
+```sh
+go install github.com/Bafomet111/kitpick@latest
+kitpick --version
+```
+
+Add the directory printed by `go env GOBIN` to your PATH. If it is empty, use `$(go env GOPATH)/bin` (usually `~/go/bin`). Run `kitpick self-update` to repeat the Go installation in the current executable’s directory. Use `--dry-run` to preview the command or `--yes` to skip confirmation. This requires the same build tools as installation. Go builds show `unknown` for the build time. For older versions that report `dev`, repeat the install command once after the new release.
+
+### APT
+
+Available after the first signed release for Linux amd64 and arm64. Follow the [repository setup instructions](docs/apt.ru.md#install) once, then use `sudo apt update && sudo apt install kitpick`. Upgrade with `sudo apt update && sudo apt install --only-upgrade kitpick`. APT manages the binary in `/usr/bin`. Check `type -a kitpick` if you previously used another installer.
 
 ### Shell installer
 
@@ -49,7 +64,7 @@ To choose a mode, replace `| sh` in the command above with one of the following 
 
 If `~/.local/bin` is missing from your PATH, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile. To launch local copies and PyPI commands by name, also add `export PATH="$HOME/.kitpick/bin:$PATH"`. Open a new terminal after editing the profile.
 
-### Updating a standalone installation
+### Updating a shell installation
 
 ```sh
 kitpick version                # Show version, platform and UTC build time
@@ -59,7 +74,7 @@ kitpick self-update            # Confirm before replacing the running executable
 
 Use `--yes` to skip confirmation in scripts. Kitpick checks for a newer release only when you run `self-update`. It verifies the archive against the release's SHA-256 checksum, runs the new binary with `--version`, then atomically replaces the executable. The registry and installed tools stay untouched. Use `kitpick update` for managed packages.
 
-Source builds and workflow builds without a release version report `dev` and skip self-updates. If your copy predates `self-update`, run the installation command above once to switch to a release that supports it.
+Local checkout builds and workflow builds without a release version report `dev` and skip self-updates. If your copy predates `self-update`, run the installation command above once to switch to a release that supports it.
 
 ### Optional components
 

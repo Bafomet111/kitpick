@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -24,11 +25,28 @@ const platform = runtime.GOOS + "-" + runtime.GOARCH
 const repo = "Bafomet111/kitpick"
 
 var (
-	buildVersion = "dev"
-	buildDate    = "unknown"
-	brewBinary   = regexp.MustCompile(`/Cellar/kitpick/[^/]+/bin/kitpick$`)
-	releaseTag   = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
+	buildVersion   = "dev"
+	buildDate      = "unknown"
+	packageManager = ""
+	moduleVersion  = installedModuleVersion(debug.ReadBuildInfo())
+	brewBinary     = regexp.MustCompile(`/Cellar/kitpick/[^/]+/bin/kitpick$`)
+	releaseTag     = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 )
+
+// Local builds can have a VCS-derived version but lack a module checksum.
+func installedModuleVersion(info *debug.BuildInfo, ok bool) string {
+	if !ok || info.Main.Path != "github.com/"+repo || info.Main.Sum == "" || info.Main.Version == "(devel)" {
+		return ""
+	}
+	return info.Main.Version
+}
+
+func displayVersion() string {
+	if buildVersion == "dev" && moduleVersion != "" {
+		return moduleVersion
+	}
+	return buildVersion
+}
 
 func versionLine(tag string) string { return "kitpick " + tag + " " + platform }
 
@@ -48,7 +66,17 @@ func newerRelease(tag, current string) bool {
 }
 
 func (c *cli) selfUpdate() error {
+	if packageManager == "apt" {
+		return usageError(tr("Update kitpick with sudo apt update && sudo apt install --only-upgrade kitpick", "Для обновления выполните sudo apt update && sudo apt install --only-upgrade kitpick"))
+	}
 	if buildVersion == "dev" {
+		if moduleVersion != "" {
+			path, err := os.Executable()
+			if err != nil {
+				return err
+			}
+			return c.updateGo(path)
+		}
 		return usageError(tr("Self-update is only available in release builds of kitpick", "Самообновление доступно только для релизных сборок kitpick"))
 	}
 	path, err := os.Executable()
@@ -195,4 +223,27 @@ func unpackKitpick(data []byte, path string) error {
 		return errors.New(tr("Extra data in kitpick archive", "Лишние данные в архиве kitpick"))
 	}
 	return err
+}
+
+func (c *cli) updateGo(path string) error {
+	const target = "github.com/" + repo + "@latest"
+	path, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	if filepath.Base(path) != "kitpick" {
+		return usageError(tr("Executable renamed. Run go install ", "Файл переименован. Выполните go install ") + target)
+	}
+	fmt.Printf("GOBIN=%q go install %s\n", filepath.Dir(path), target)
+	if c.dry {
+		return nil
+	}
+	ok, err := c.confirm(tr("Update kitpick", "Обновить kitpick"))
+	if err != nil || !ok {
+		return err
+	}
+	cmd := exec.Command("go", "install", target)
+	cmd.Env = append(os.Environ(), "GOBIN="+filepath.Dir(path))
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	return cmd.Run()
 }

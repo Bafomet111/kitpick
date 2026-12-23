@@ -180,7 +180,7 @@ func (m *menu) View() string {
 	width := m.width - 2
 	var lines []string
 	line := func(s string) { lines = append(lines, " "+ansi.Truncate(s, width, "…")) }
-	line(accent.Render("◆ kitpick") + "  " + muted.Render(buildVersion+" · "+platform))
+	line(accent.Render("◆ kitpick") + "  " + muted.Render(displayVersion()+" · "+platform))
 	panels := [panelCount]string{tr("Packages", "Пакеты"), tr("Search", "Поиск"), tr("Updates", "Обновления"), tr("History", "История")}
 	tabs := make([]string, len(panels))
 	for i, name := range panels {

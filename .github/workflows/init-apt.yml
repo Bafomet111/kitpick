@@ -1,0 +1,28 @@
+name: Initialize APT
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: kitpick-pages
+
+jobs:
+  initialize:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: apt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Create signing key once
+        env:
+          CONFIGURED: ${{ secrets.APT_SIGNING_KEY != '' }}
+          GH_TOKEN: ${{ secrets.APT_SETUP_TOKEN }}
+        run: |
+          if [[ "$CONFIGURED" == true || -z "$GH_TOKEN" ]]; then
+            echo "::error::Key already exists or APT_SETUP_TOKEN is missing. See docs/apt.ru.md"
+            exit 1
+          fi
+          bash .github/init-apt.sh
