@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 )
@@ -144,5 +146,62 @@ func TestSelfUpdate(t *testing.T) {
 				t.Fatal(files, err)
 			}
 		})
+	}
+}
+
+func TestGoInstallVersion(t *testing.T) {
+	oldBuild, oldModule := buildVersion, moduleVersion
+	defer func() { buildVersion, moduleVersion = oldBuild, oldModule }()
+	buildVersion = "dev"
+	info := &debug.BuildInfo{Main: debug.Module{Path: "github.com/" + repo, Version: "v1.2.3"}}
+	moduleVersion = installedModuleVersion(info, true)
+	if displayVersion() != "dev" {
+		t.Fatal(displayVersion())
+	}
+	info.Main.Sum = "h1:test"
+	moduleVersion = installedModuleVersion(info, true)
+	if displayVersion() != "v1.2.3" {
+		t.Fatal(displayVersion())
+	}
+	buildVersion = "v2.0.0"
+	if displayVersion() != buildVersion {
+		t.Fatal(displayVersion())
+	}
+}
+
+func TestGoUpdate(t *testing.T) {
+	home := setup(t)
+	realHome, err := filepath.EvalSymlinks(home)
+	check(t, err)
+	path := join(home, "kitpick")
+	write(t, path, "old")
+	write(t, join(home, "go"), `#!/bin/sh
+echo "$GOBIN $*" >> "$HOME/log"
+exit "$FAIL"
+`)
+	c := cli{interactive: true, input: bufio.NewReader(strings.NewReader("n\n"))}
+	check(t, c.updateGo(path))
+	c.yes, c.dry = true, true
+	check(t, c.updateGo(path))
+	if exists(join(home, "log")) {
+		t.Fatal("preview or decline ran go")
+	}
+	c.dry = false
+	check(t, c.updateGo(path))
+	if got := read(t, join(home, "log")); got != realHome+" install github.com/"+repo+"@latest\n" {
+		t.Fatal(got)
+	}
+	t.Setenv("FAIL", "1")
+	if c.updateGo(path) == nil {
+		t.Fatal("ignored go install failure")
+	}
+}
+
+func TestAPTUpdate(t *testing.T) {
+	old := packageManager
+	defer func() { packageManager = old }()
+	packageManager = "apt"
+	if err := (&cli{}).selfUpdate(); err == nil || !strings.Contains(err.Error(), "sudo apt update") {
+		t.Fatal(err)
 	}
 }

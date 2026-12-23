@@ -65,7 +65,7 @@ const helpEN = `kitpick · package management
   tui updates                                      Browse available updates
   tui history                                      Browse action history
   version, --version                               Show version, platform and build date
-  self-update [--dry-run] [--yes]                  Update kitpick from GitHub Releases
+  self-update [--dry-run] [--yes]                  Update kitpick via Go or GitHub Releases
   setup [--brew|--pip|--pdtm|--full]               Check and install components
   install NAME|PATH [--name NAME] [--owner OWNER]  Install a package or copy a file
   search QUERY [SOURCE]                            Find packages (exact name on PyPI)
@@ -94,7 +94,7 @@ const helpRU = `kitpick · управление программами
   tui updates                                      Открыть доступные обновления
   tui history                                      Открыть историю операций
   version, --version                               Версия, платформа и дата сборки
-  self-update [--dry-run] [--yes]                  Обновить сам kitpick из GitHub Releases
+  self-update [--dry-run] [--yes]                  Обновить kitpick через Go или GitHub Releases
   setup [--brew|--pip|--pdtm|--full]               Проверить и установить компоненты
   install ИМЯ|ПУТЬ [--name ИМЯ] [--owner ВЛАДЕЛЕЦ]  Установить пакет или скопировать файл
   search ЗАПРОС [ИСТОЧНИК]                         Найти пакет (PyPI по точному имени)

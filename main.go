@@ -365,7 +365,7 @@ func run(args []string) error {
 		return e
 	}
 	if o.cmd == "version" {
-		fmt.Println(versionLine(buildVersion), buildDate)
+		fmt.Println(versionLine(displayVersion()), buildDate)
 		return nil
 	}
 	home, e := os.UserHomeDir()
