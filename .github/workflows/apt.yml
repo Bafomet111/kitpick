@@ -1,0 +1,68 @@
+name: Publish APT
+on:
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: kitpick-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: apt
+    permissions:
+      contents: read
+    steps:
+      - name: Check APT configuration
+        env:
+          CONFIGURED: ${{ secrets.APT_SIGNING_KEY != '' && secrets.APT_REPO_TOKEN != '' }}
+        run: |
+          if [[ "$CONFIGURED" != true ]]; then
+            echo "::error::Check APT_SIGNING_KEY and APT_REPO_TOKEN. See docs/apt.ru.md"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Index latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils dpkg-dev
+          export VERSION
+          VERSION=$(gh release view --json tagName --jq .tagName)
+          gh release download "$VERSION" --pattern '*.deb' --pattern SHA256SUMS
+          bash .github/apt.sh
+      - name: Sign repository
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: bash .github/sign-apt.sh
+      - name: Verify signed repository with APT
+        run: |
+          echo "deb [signed-by=$PWD/site/kitpick.asc] file:$PWD/site stable main" | sudo tee /etc/apt/sources.list.d/kitpick.list
+          sudo apt-get update --error-on=any -o Dir::Etc::sourcelist=sources.list.d/kitpick.list -o Dir::Etc::sourceparts=-
+          apt-cache policy kitpick
+          sudo apt-get install -y kitpick
+          /usr/bin/kitpick --version
+      - name: Check out APT repository
+        uses: actions/checkout@v4
+        with:
+          repository: Bafomet111/apt-repo
+          ref: main
+          path: archive
+          token: ${{ secrets.APT_REPO_TOKEN }}
+      - name: Publish Kitpick indexes and packages
+        run: |
+          cd archive
+          touch .nojekyll
+          mkdir -p kitpick
+          rsync -a --delete ../site/ kitpick/
+          git add -- .nojekyll kitpick
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update Kitpick APT repository"
+          git push origin HEAD:main

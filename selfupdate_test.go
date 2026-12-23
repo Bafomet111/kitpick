@@ -196,3 +196,12 @@ exit "$FAIL"
 		t.Fatal("ignored go install failure")
 	}
 }
+
+func TestAPTUpdate(t *testing.T) {
+	old := packageManager
+	defer func() { packageManager = old }()
+	packageManager = "apt"
+	if err := (&cli{}).selfUpdate(); err == nil || !strings.Contains(err.Error(), "sudo apt update") {
+		t.Fatal(err)
+	}
+}
